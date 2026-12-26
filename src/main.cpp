@@ -1,9 +1,8 @@
 /*
-  Claudo-meter: screen, button and USB test for the breadboard
-  ------------------------------------------------------------
-  Board    : Seeed XIAO ESP32-S3   (Tools > Board > esp32 > XIAO_ESP32S3)
+  Claudometer: shows Claude and Codex usage on a small desk screen
+  ----------------------------------------------------------------
+  Board    : Seeed XIAO ESP32-S3
   Screen   : 1.8" 128x160 SPI TFT, ST7735 driver
-  Libraries: Adafruit GFX, Adafruit ST7735 and ST7789 (Library Manager)
 
   SCREEN POWER
   VCC goes to 5V because J1 on the back of this screen board is open
@@ -22,18 +21,21 @@
         D4  (GPIO5) --> button --> GND   (no resistor needed)
 
   WHAT IT DOES
-  Page 1: edge test    a frame, four corner labels, a press counter
-  Page 2: colour test  red, green, blue, yellow, white and black patches
-  Page 3: sample view  the real side-by-side layout, with made-up numbers
-  Press the button to go to the next page.
-  Type a line in the Serial Monitor (115200 baud) and the XIAO sends it back.
+  The PC sends one line of JSON over USB for each update (see README.md).
+  The XIAO answers "OK" or "ERR <reason>". Lines that start with "#" are notes
+  for a person reading the serial monitor.
+
+  Short press: next view (both, Claude, Codex)
+  Long press : in or out of the screen test pages
 */
 
 #include <Arduino.h>
 #include <Adafruit_GFX.h>
 #include <Adafruit_ST7735.h>
-#include <Fonts/FreeSansBold18pt7b.h>
 #include <SPI.h>
+
+#include "screens.h"
+#include "usage.h"
 
 // ---------- Wiring ----------
 constexpr uint8_t PIN_TFT_RST = D0;
@@ -51,175 +53,138 @@ constexpr uint8_t SCREEN_TYPE = INITR_BLACKTAB;
 // Picture upside down? Change 1 to 3. (0 and 2 are the portrait ways up.)
 constexpr uint8_t SCREEN_ROTATION = 1;
 
-// ---------- Colours, as 16-bit RGB565 ----------
-constexpr uint16_t rgb(uint8_t r, uint8_t g, uint8_t b) {
-  return ((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3);
-}
-constexpr uint16_t BLACK  = rgb(0, 0, 0);
-constexpr uint16_t WHITE  = rgb(255, 255, 255);
-constexpr uint16_t RED    = rgb(255, 0, 0);
-constexpr uint16_t GREEN  = rgb(0, 255, 0);
-constexpr uint16_t BLUE   = rgb(0, 0, 255);
-constexpr uint16_t YELLOW = rgb(255, 210, 60);
-constexpr uint16_t GREY   = rgb(170, 170, 180);
-constexpr uint16_t TRACK  = rgb(49, 52, 57);
-constexpr uint16_t CLAUDE = rgb(250, 138, 90);
-constexpr uint16_t CODEX  = rgb(90, 202, 250);
+constexpr uint32_t DEBOUNCE_MS   = 25;
+constexpr uint32_t LONG_PRESS_MS = 1000;
 
 Adafruit_ST7735 tft(&SPI, PIN_TFT_CS, PIN_TFT_DC, PIN_TFT_RST);
 
-constexpr uint8_t PAGE_COUNT = 3;
-uint8_t  page = 0;
-uint32_t pressCount = 0;
+// Each picture is drawn here in memory, then sent to the screen in one go.
+// The screen never shows a half-drawn picture, so it does not flicker.
+GFXcanvas16 canvas(160, 128);
 
-// ---------- Small drawing helpers ----------
-void text(int16_t x, int16_t y, const char *words, uint16_t colour) {
-  tft.setFont();          // built-in font: each letter is 6 x 8 pixels
-  tft.setTextSize(1);
-  tft.setTextColor(colour);
-  tft.setCursor(x, y);
-  tft.print(words);
-}
+UsageState usage;
+uint8_t    view = 0;
+bool       testMode = false;
+uint8_t    testPage = 0;
+uint32_t   pressCount = 0;
+bool       needsRedraw = true;
 
-void bar(int16_t x, int16_t y, int16_t w, int16_t h, uint8_t percent, uint16_t colour) {
-  const int16_t filled = w * percent / 100;
-  tft.fillRect(x, y, filled, h, colour);
-  tft.fillRect(x + filled, y, w - filled, h, TRACK);
-}
-
-// ---------- Page 1: is every pixel where it should be? ----------
-void drawPressCount() {
-  char words[24];
-  snprintf(words, sizeof(words), "Presses: %lu", (unsigned long)pressCount);
-  tft.fillRect(20, 76, 120, 8, BLACK);
-  text(20, 76, words, YELLOW);
-}
-
-void drawEdgeTest() {
-  tft.drawRect(0, 0, tft.width(), tft.height(), GREEN);
-  text(4, 4, "TL", WHITE);
-  text(tft.width() - 16, 4, "TR", WHITE);
-  text(4, tft.height() - 12, "BL", WHITE);
-  text(tft.width() - 16, tft.height() - 12, "BR", WHITE);
-
-  char words[24];
-  snprintf(words, sizeof(words), "Screen %d x %d", tft.width(), tft.height());
-  text(20, 44, words, WHITE);
-  text(20, 60, "Press the button", GREY);
-  drawPressCount();
-}
-
-// ---------- Page 2: are the colours right? ----------
-void drawColourTest() {
-  struct Patch { const char *name; uint16_t colour; uint16_t ink; };
-  const Patch patches[6] = {
-    {"RED",    RED,    WHITE}, {"GREEN", GREEN, BLACK}, {"BLUE",  BLUE,  WHITE},
-    {"YELLOW", YELLOW, BLACK}, {"WHITE", WHITE, BLACK}, {"BLACK", BLACK, WHITE},
-  };
-  for (int i = 0; i < 6; i++) {
-    const int16_t x = (i % 3) * 53;
-    const int16_t y = (i / 3) * 64;
-    tft.fillRect(x, y, 54, 64, patches[i].colour);
-    text(x + 8, y + 28, patches[i].name, patches[i].ink);
-  }
-}
-
-// ---------- Page 3: the chosen layout, with made-up numbers ----------
-void drawColumn(int16_t x, const char *name, const char *age, uint16_t colour,
-                uint8_t fiveHour, const char *fiveHourReset,
-                uint8_t sevenDay, const char *sevenDayReset) {
-  char words[16];
-
-  text(x, 5, name, colour);
-  text(x + 70 - 6 * strlen(age), 5, age, GREY);
-
-  snprintf(words, sizeof(words), "%u%%", fiveHour);
-  tft.setFont(&FreeSansBold18pt7b);
-  tft.setTextColor(WHITE);
-  tft.setCursor(x - 2, 44);          // this font is placed by its baseline
-  tft.print(words);
-
-  bar(x, 50, 69, 8, fiveHour, colour);
-  text(x, 63, "5h resets", GREY);
-  text(x, 73, fiveHourReset, WHITE);
-
-  tft.drawFastHLine(x, 87, 69, TRACK);
-
-  snprintf(words, sizeof(words), "7d %u%%", sevenDay);
-  text(x, 93, words, WHITE);
-  bar(x, 104, 69, 5, sevenDay, colour);
-  text(x, 114, sevenDayReset, GREY);
-}
-
-void drawSampleView() {
-  drawColumn(5,  "CLAUDE", "now", CLAUDE, 42, "2h 14m", 63, "3d 4h left");
-  drawColumn(86, "CODEX",  "1m",  CODEX,  18, "3h 51m", 35, "5d 9h left");
-  tft.drawFastVLine(79, 0, 128, TRACK);
-}
-
-void drawPage() {
-  tft.fillScreen(BLACK);
-  switch (page) {
-    case 0: drawEdgeTest();   break;
-    case 1: drawColourTest(); break;
-    case 2: drawSampleView(); break;
-  }
+void redraw() {
+  needsRedraw = false;
+  if (testMode) drawTestPage(canvas, testPage, pressCount);
+  else          drawView(canvas, static_cast<View>(view), usage);
+  tft.drawRGBBitmap(0, 0, canvas.getBuffer(), canvas.width(), canvas.height());
 }
 
 // ---------- Button ----------
+enum class Press { None, Short, Long };
+
 // A real button "bounces": it flickers between on and off for a few
 // milliseconds. We accept a change only once it has held for 25 ms.
-bool buttonWasPressed() {
+// A long press counts as soon as it is long enough. A short press counts when
+// the button is let go, because only then do we know it was short.
+Press readButton() {
   static bool     stable = HIGH;     // HIGH = not pressed (pull-up)
   static bool     lastRaw = HIGH;
   static uint32_t changedAt = 0;
+  static uint32_t pressedAt = 0;
+  static bool     longSent = false;
 
+  const uint32_t now = millis();
   const bool raw = digitalRead(PIN_BUTTON);
   if (raw != lastRaw) {
     lastRaw = raw;
-    changedAt = millis();
+    changedAt = now;
   }
-  if (raw != stable && millis() - changedAt >= 25) {
+  if (raw != stable && now - changedAt >= DEBOUNCE_MS) {
     stable = raw;
-    return stable == LOW;            // true once, at the moment of pressing
+    if (stable == LOW) {
+      pressedAt = now;
+      longSent = false;
+    } else if (!longSent) {
+      return Press::Short;
+    }
   }
-  return false;
+  if (stable == LOW && !longSent && now - pressedAt >= LONG_PRESS_MS) {
+    longSent = true;
+    return Press::Long;
+  }
+  return Press::None;
 }
 
-// ---------- USB: send back each line we receive ----------
-void echoSerial() {
-  static char   line[128];
+void handlePress(Press press) {
+  if (press == Press::Long) {
+    testMode = !testMode;
+    testPage = 0;
+    pressCount = 0;
+    Serial.printf("# %s\n", testMode ? "test pages" : "live views");
+  } else if (testMode) {
+    pressCount++;
+    testPage = (testPage + 1) % TEST_PAGE_COUNT;
+    Serial.printf("# test page %u\n", testPage + 1);
+  } else {
+    view = (view + 1) % VIEW_COUNT;
+    Serial.printf("# view %u\n", view + 1);
+  }
+}
+
+// ---------- USB: one line in, one answer out ----------
+void handleLine(const char *line) {
+  char error[80];
+  if (parseUsageLine(line, usage, error, sizeof(error))) {
+    Serial.println("OK");
+    needsRedraw = true;
+  } else {
+    Serial.printf("ERR %s\n", error);
+  }
+}
+
+void readSerial() {
+  static char   line[512];
   static size_t length = 0;
+  static bool   tooLong = false;
 
   while (Serial.available()) {
     const char c = Serial.read();
     if (c == '\n') {
       line[length] = '\0';
-      Serial.printf("XIAO heard: %s\n", line);
+      if (tooLong)         Serial.println("ERR line too long");
+      else if (length > 0) handleLine(line);
       length = 0;
-    } else if (c != '\r' && length < sizeof(line) - 1) {
-      line[length++] = c;
+      tooLong = false;
+    } else if (c != '\r') {
+      if (length < sizeof(line) - 1) line[length++] = c;
+      else                           tooLong = true;
     }
   }
 }
 
 void setup() {
+  Serial.setRxBufferSize(2048);      // room for lines that arrive while we draw
   Serial.begin(115200);
+  Serial.setTxTimeoutMs(10);         // do not stall when no program is listening
   pinMode(PIN_BUTTON, INPUT_PULLUP);
 
   SPI.begin(PIN_TFT_CLK, -1, PIN_TFT_DIN, -1);   // the screen never talks back
   tft.initR(SCREEN_TYPE);
   tft.setRotation(SCREEN_ROTATION);
-  tft.setTextWrap(false);
-  drawPage();
+  canvas.setTextWrap(false);
+  redraw();
 }
 
 void loop() {
-  if (buttonWasPressed()) {
-    pressCount++;
-    page = (page + 1) % PAGE_COUNT;
-    drawPage();
-    Serial.printf("Press %lu, now on page %u\n", (unsigned long)pressCount, page + 1);
+  static uint32_t drawnAt = 0;
+
+  const Press press = readButton();
+  if (press != Press::None) {
+    handlePress(press);
+    needsRedraw = true;
   }
-  echoSerial();
+  readSerial();                      // read every waiting line, then draw once
+
+  // Once a second, so the countdowns and ages stay right.
+  if (needsRedraw || millis() - drawnAt >= 1000) {
+    drawnAt = millis();
+    redraw();
+  }
 }

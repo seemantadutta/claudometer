@@ -1,7 +1,8 @@
 # Claudometer
 
-A desk gadget built on a Seeed Studio XIAO ESP32-S3. This first step only tests
-the screen, the button and the USB link on a breadboard.
+A desk gadget that shows Claude and Codex usage on a small screen, built on a
+Seeed Studio XIAO ESP32-S3. The firmware shows whatever numbers it receives over
+USB. There is no PC app yet, so for now the numbers are sent by hand.
 
 ## Wiring
 
@@ -44,14 +45,44 @@ Press Ctrl+C to close the monitor.
 
 If the upload cannot connect, hold BOOT, tap RESET, release BOOT, and upload again.
 
-## What the test shows
+## Button
 
-1. **Edge test:** a green frame touches all four edges, with a label in each corner.
-2. **Colour test:** each patch matches its name.
-3. **Sample view:** the Claude and Codex columns, with made-up numbers.
+| Press             | Live views                              | Test pages            |
+|-------------------|-----------------------------------------|-----------------------|
+| Short             | Next view: both, Claude, Codex          | Next page: edges, colours |
+| Long (one second) | Open the test pages                     | Back to the live views |
 
-Each button press moves one page. A line sent from the serial monitor comes back
-as `XIAO heard: ...`.
+## USB messages
 
-If the edges or colours are wrong, change `SCREEN_TYPE` in `src/main.cpp`. If the
-picture is upside down, change `SCREEN_ROTATION` from 1 to 3.
+The PC sends one line of JSON for each update, ending with a newline. It then
+waits for the answer before it sends the next line.
+
+```json
+{"claude":{"h5":42,"h5_reset":8040,"d7":63,"d7_reset":273600,"age":0},"codex":{"h5":18,"h5_reset":13860,"d7":35,"d7_reset":464400,"age":60}}
+```
+
+| Field      | Meaning                                | Accepted values          |
+|------------|----------------------------------------|--------------------------|
+| `h5`       | Percent of the 5-hour window used      | 0 to 100                 |
+| `h5_reset` | Seconds until the 5-hour window resets | Whole number, 0 to 21600 |
+| `d7`       | Percent of the 7-day window used       | 0 to 100                 |
+| `d7_reset` | Seconds until the 7-day window resets  | Whole number, 0 to 691200 |
+| `age`      | Seconds since the PC got these numbers | Whole number, 0 to 31536000 |
+
+A line can hold `claude`, `codex` or both, up to 511 characters. A service that is
+left out keeps its last numbers, but a service that is present needs all five fields.
+
+| Answer         | Meaning                                                      |
+|----------------|--------------------------------------------------------------|
+| `OK`           | The numbers are on the screen                                |
+| `ERR <reason>` | The line was refused, and the screen keeps its last numbers  |
+| `# ...`        | A note for a person, such as a view change. Programs ignore it |
+
+The XIAO counts down the reset times between updates. Numbers that are five
+minutes old or more turn grey, and their age turns yellow.
+
+## If the screen looks wrong
+
+Hold the button for one second to open the test pages. If the green frame does not
+touch all four edges, or a colour does not match its name, change `SCREEN_TYPE` in
+`src/main.cpp`. If the picture is upside down, change `SCREEN_ROTATION` from 1 to 3.

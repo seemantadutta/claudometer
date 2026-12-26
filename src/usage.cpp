@@ -1,0 +1,88 @@
+#include "usage.h"
+
+#include <Arduino.h>
+#include <ArduinoJson.h>
+#include <esp_timer.h>
+
+int64_t nowSeconds() {
+  return esp_timer_get_time() / 1000000;
+}
+
+// Generous upper limits, so a PC clock that is slightly out is still accepted.
+constexpr uint32_t MAX_FIVE_HOUR_RESET = 6UL * 3600;
+constexpr uint32_t MAX_SEVEN_DAY_RESET = 8UL * 24 * 3600;
+constexpr uint32_t MAX_AGE             = 365UL * 24 * 3600;
+
+static bool readPercent(JsonObjectConst from, const char *service, const char *key,
+                        uint8_t &out, char *error, size_t errorSize) {
+  const JsonVariantConst value = from[key];
+  // Written this way round so that anything odd, such as NaN, is refused.
+  if (!value.is<float>() || !(value.as<float>() >= 0 && value.as<float>() <= 100)) {
+    snprintf(error, errorSize, "%s.%s must be 0 to 100", service, key);
+    return false;
+  }
+  out = lroundf(value.as<float>());
+  return true;
+}
+
+static bool readSeconds(JsonObjectConst from, const char *service, const char *key,
+                        uint32_t max, uint32_t &out, char *error, size_t errorSize) {
+  const JsonVariantConst value = from[key];
+  if (!value.is<uint32_t>() || value.as<uint32_t>() > max) {
+    snprintf(error, errorSize, "%s.%s must be whole seconds, 0 to %lu",
+             service, key, (unsigned long)max);
+    return false;
+  }
+  out = value.as<uint32_t>();
+  return true;
+}
+
+static bool readService(JsonVariantConst value, const char *service, Usage &out,
+                        char *error, size_t errorSize) {
+  if (!value.is<JsonObjectConst>()) {
+    snprintf(error, errorSize, "%s must be an object", service);
+    return false;
+  }
+  const JsonObjectConst from = value;
+
+  Usage fresh;
+  uint32_t fiveHourReset, sevenDayReset, age;
+  if (!readPercent(from, service, "h5", fresh.fiveHour.percent, error, errorSize) ||
+      !readSeconds(from, service, "h5_reset", MAX_FIVE_HOUR_RESET, fiveHourReset, error, errorSize) ||
+      !readPercent(from, service, "d7", fresh.sevenDay.percent, error, errorSize) ||
+      !readSeconds(from, service, "d7_reset", MAX_SEVEN_DAY_RESET, sevenDayReset, error, errorSize) ||
+      !readSeconds(from, service, "age", MAX_AGE, age, error, errorSize)) {
+    return false;
+  }
+
+  const int64_t now = nowSeconds();
+  fresh.hasData = true;
+  fresh.fiveHour.resetsAt = now + fiveHourReset;
+  fresh.sevenDay.resetsAt = now + sevenDayReset;
+  fresh.measuredAt = now - age;
+  out = fresh;
+  return true;
+}
+
+bool parseUsageLine(const char *line, UsageState &state, char *error, size_t errorSize) {
+  JsonDocument doc;
+  const DeserializationError jsonError = deserializeJson(doc, line);
+  if (jsonError) {
+    snprintf(error, errorSize, "bad JSON: %s", jsonError.c_str());
+    return false;
+  }
+
+  const JsonVariantConst claude = doc["claude"];
+  const JsonVariantConst codex  = doc["codex"];
+  if (claude.isUnbound() && codex.isUnbound()) {
+    snprintf(error, errorSize, "no claude or codex in the message");
+    return false;
+  }
+
+  // Work on a copy, so a line with one bad value changes nothing.
+  UsageState fresh = state;
+  if (!claude.isUnbound() && !readService(claude, "claude", fresh.claude, error, errorSize)) return false;
+  if (!codex.isUnbound()  && !readService(codex,  "codex",  fresh.codex,  error, errorSize)) return false;
+  state = fresh;
+  return true;
+}

@@ -1,0 +1,201 @@
+#include "screens.h"
+
+#include <Arduino.h>
+#include <Fonts/FreeSansBold12pt7b.h>
+#include <Fonts/FreeSansBold18pt7b.h>
+#include <Fonts/FreeSansBold24pt7b.h>
+
+// ---------- Colours, as 16-bit RGB565 ----------
+constexpr uint16_t rgb(uint8_t r, uint8_t g, uint8_t b) {
+  return ((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3);
+}
+constexpr uint16_t BLACK  = rgb(0, 0, 0);
+constexpr uint16_t WHITE  = rgb(255, 255, 255);
+constexpr uint16_t RED    = rgb(255, 0, 0);
+constexpr uint16_t GREEN  = rgb(0, 255, 0);
+constexpr uint16_t BLUE   = rgb(0, 0, 255);
+constexpr uint16_t YELLOW = rgb(255, 210, 60);
+constexpr uint16_t GREY   = rgb(170, 170, 180);
+constexpr uint16_t TRACK  = rgb(49, 52, 57);
+constexpr uint16_t CLAUDE = rgb(250, 138, 90);
+constexpr uint16_t CODEX  = rgb(90, 202, 250);
+
+// ---------- Small drawing helpers ----------
+static void text(Adafruit_GFX &gfx, int16_t x, int16_t y, const char *words,
+                 uint16_t colour, uint8_t size = 1) {
+  gfx.setFont();          // built-in font: each letter is 6 x 8 pixels
+  gfx.setTextSize(size);
+  gfx.setTextColor(colour);
+  gfx.setCursor(x, y);
+  gfx.print(words);
+}
+
+static void textRight(Adafruit_GFX &gfx, int16_t right, int16_t y, const char *words,
+                      uint16_t colour) {
+  text(gfx, right - 6 * strlen(words), y, words, colour);
+}
+
+static void bar(Adafruit_GFX &gfx, int16_t x, int16_t y, int16_t w, int16_t h,
+                uint8_t percent, uint16_t colour) {
+  const int16_t filled = w * percent / 100;
+  gfx.fillRect(x, y, filled, h, colour);
+  gfx.fillRect(x + filled, y, w - filled, h, TRACK);
+}
+
+// Draws in the big font, or in the small one when the big one is too wide.
+static void bigText(Adafruit_GFX &gfx, int16_t x, int16_t baseline, int16_t maxWidth,
+                    const char *words, uint16_t colour,
+                    const GFXfont *big, const GFXfont *small) {
+  int16_t left, top;
+  uint16_t w, h;
+  gfx.setTextSize(1);
+  gfx.setFont(big);
+  gfx.getTextBounds(words, 0, 0, &left, &top, &w, &h);
+  if (w > maxWidth) gfx.setFont(small);
+  gfx.setTextColor(colour);
+  gfx.setCursor(x, baseline);          // these fonts are placed by their baseline
+  gfx.print(words);
+}
+
+// ---------- Times in words ----------
+static void timeLeft(char *out, size_t size, int64_t resetsAt) {
+  const int64_t left = resetsAt - nowSeconds();
+  if (left <= 0) {
+    snprintf(out, size, "reset due");
+    return;
+  }
+  const int days = left / 86400, hours = left % 86400 / 3600, minutes = left % 3600 / 60;
+  if (days > 0)         snprintf(out, size, "%dd %dh", days, hours);
+  else if (hours > 0)   snprintf(out, size, "%dh %dm", hours, minutes);
+  else if (minutes > 0) snprintf(out, size, "%dm", minutes);
+  else                  snprintf(out, size, "<1m");
+}
+
+static void ageInWords(char *out, size_t size, int64_t age) {
+  if (age < 60)         snprintf(out, size, "now");
+  else if (age < 3600)  snprintf(out, size, "%dm", (int)(age / 60));
+  else if (age < 86400) snprintf(out, size, "%dh", (int)(age / 3600));
+  else                  snprintf(out, size, "%dd", (int)(age / 86400));
+}
+
+// ---------- Live views ----------
+// The words and colours for one service, shared by the small and large layouts.
+// Old data keeps its numbers, but in grey and with a yellow age.
+struct Look {
+  char     percent[8], age[8], fiveHourLeft[16], sevenDay[12], sevenDayLeft[16];
+  uint16_t number, fill, ageColour;
+};
+
+static Look lookOf(const Usage &usage, uint16_t colour) {
+  Look look;
+  const int64_t age = nowSeconds() - usage.measuredAt;
+  const bool old = age >= OLD_AFTER_SECONDS;
+  snprintf(look.percent, sizeof(look.percent), "%u%%", usage.fiveHour.percent);
+  snprintf(look.sevenDay, sizeof(look.sevenDay), "7d %u%%", usage.sevenDay.percent);
+  ageInWords(look.age, sizeof(look.age), age);
+  timeLeft(look.fiveHourLeft, sizeof(look.fiveHourLeft), usage.fiveHour.resetsAt);
+  timeLeft(look.sevenDayLeft, sizeof(look.sevenDayLeft), usage.sevenDay.resetsAt);
+  if (usage.sevenDay.resetsAt > nowSeconds()) {
+    strlcat(look.sevenDayLeft, " left", sizeof(look.sevenDayLeft));
+  }
+  look.number    = old ? GREY : WHITE;
+  look.fill      = old ? GREY : colour;
+  look.ageColour = old ? YELLOW : GREY;
+  return look;
+}
+
+static void drawColumn(Adafruit_GFX &gfx, int16_t x, const char *name, uint16_t colour,
+                       const Usage &usage) {
+  text(gfx, x, 5, name, colour);
+  if (!usage.hasData) {
+    text(gfx, x, 52, "waiting", GREY);
+    text(gfx, x, 64, "for data", GREY);
+    return;
+  }
+
+  const Look look = lookOf(usage, colour);
+  textRight(gfx, x + 70, 5, look.age, look.ageColour);
+  bigText(gfx, x - 2, 44, 72, look.percent, look.number, &FreeSansBold18pt7b, &FreeSansBold12pt7b);
+
+  bar(gfx, x, 50, 69, 8, usage.fiveHour.percent, look.fill);
+  text(gfx, x, 63, "5h resets", GREY);
+  text(gfx, x, 73, look.fiveHourLeft, look.number);
+
+  gfx.drawFastHLine(x, 87, 69, TRACK);
+
+  text(gfx, x, 93, look.sevenDay, look.number);
+  bar(gfx, x, 104, 69, 5, usage.sevenDay.percent, look.fill);
+  text(gfx, x, 114, look.sevenDayLeft, GREY);
+}
+
+static void drawLarge(Adafruit_GFX &gfx, const char *name, uint16_t colour, const Usage &usage) {
+  text(gfx, 5, 5, name, colour, 2);
+  if (!usage.hasData) {
+    text(gfx, 5, 60, "waiting for data", GREY);
+    return;
+  }
+
+  const Look look = lookOf(usage, colour);
+  textRight(gfx, 156, 8, look.age, look.ageColour);
+  bigText(gfx, 3, 62, 152, look.percent, look.number, &FreeSansBold24pt7b, &FreeSansBold18pt7b);
+
+  bar(gfx, 5, 69, 150, 10, usage.fiveHour.percent, look.fill);
+  text(gfx, 5, 83, "5h resets", GREY);
+  textRight(gfx, 156, 83, look.fiveHourLeft, look.number);
+
+  gfx.drawFastHLine(5, 96, 150, TRACK);
+
+  text(gfx, 5, 102, look.sevenDay, look.number);
+  textRight(gfx, 156, 102, look.sevenDayLeft, GREY);
+  bar(gfx, 5, 114, 150, 7, usage.sevenDay.percent, look.fill);
+}
+
+void drawView(Adafruit_GFX &gfx, View view, const UsageState &state) {
+  gfx.fillScreen(BLACK);
+  switch (view) {
+    case View::SideBySide:
+      drawColumn(gfx, 5,  "CLAUDE", CLAUDE, state.claude);
+      drawColumn(gfx, 86, "CODEX",  CODEX,  state.codex);
+      gfx.drawFastVLine(79, 0, 128, TRACK);
+      break;
+    case View::Claude: drawLarge(gfx, "CLAUDE", CLAUDE, state.claude); break;
+    case View::Codex:  drawLarge(gfx, "CODEX",  CODEX,  state.codex);  break;
+  }
+}
+
+// ---------- Test page 1: is every pixel where it should be? ----------
+static void drawEdgeTest(Adafruit_GFX &gfx, uint32_t pressCount) {
+  gfx.drawRect(0, 0, gfx.width(), gfx.height(), GREEN);
+  text(gfx, 4, 4, "TL", WHITE);
+  text(gfx, gfx.width() - 16, 4, "TR", WHITE);
+  text(gfx, 4, gfx.height() - 12, "BL", WHITE);
+  text(gfx, gfx.width() - 16, gfx.height() - 12, "BR", WHITE);
+
+  char words[24];
+  snprintf(words, sizeof(words), "Screen %d x %d", gfx.width(), gfx.height());
+  text(gfx, 20, 44, words, WHITE);
+  text(gfx, 20, 60, "Hold button to exit", GREY);
+  snprintf(words, sizeof(words), "Presses: %lu", (unsigned long)pressCount);
+  text(gfx, 20, 76, words, YELLOW);
+}
+
+// ---------- Test page 2: are the colours right? ----------
+static void drawColourTest(Adafruit_GFX &gfx) {
+  struct Patch { const char *name; uint16_t colour; uint16_t ink; };
+  const Patch patches[6] = {
+    {"RED",    RED,    WHITE}, {"GREEN", GREEN, BLACK}, {"BLUE",  BLUE,  WHITE},
+    {"YELLOW", YELLOW, BLACK}, {"WHITE", WHITE, BLACK}, {"BLACK", BLACK, WHITE},
+  };
+  for (int i = 0; i < 6; i++) {
+    const int16_t x = (i % 3) * 53;
+    const int16_t y = (i / 3) * 64;
+    gfx.fillRect(x, y, 54, 64, patches[i].colour);
+    text(gfx, x + 8, y + 28, patches[i].name, patches[i].ink);
+  }
+}
+
+void drawTestPage(Adafruit_GFX &gfx, uint8_t page, uint32_t pressCount) {
+  gfx.fillScreen(BLACK);
+  if (page == 0) drawEdgeTest(gfx, pressCount);
+  else           drawColourTest(gfx);
+}
