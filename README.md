@@ -1,8 +1,7 @@
 # Claudometer
 
 A desk gadget that shows Claude and Codex usage on a small screen, built on a
-Seeed Studio XIAO ESP32-S3. The firmware shows whatever numbers it receives over
-USB. There is no PC app yet, so for now the numbers are sent by hand.
+Seeed Studio XIAO ESP32-S3. A small PC app sends the numbers to it over USB.
 
 ## Wiring
 
@@ -52,6 +51,39 @@ If the upload cannot connect, hold BOOT, tap RESET, release BOOT, and upload aga
 | Short             | Next view: both, Claude, Codex          | Next page: edges, colours |
 | Long (one second) | Open the test pages                     | Back to the live views |
 
+## PC app
+
+```
+Claude Code -> pc/statusline.py -> ~/.claudometer/claude.json -> pc/claudometer.py -> board
+Codex       -> codex app-server --------------------------------^
+```
+
+Set it up once (PowerShell, in the project folder):
+
+```powershell
+python -m venv pc\.venv
+pc\.venv\Scripts\python.exe -m pip install -r pc\requirements.txt
+```
+
+Then set the Claude Code status line in `~/.claude/settings.json`, with the full
+paths on your PC and forward slashes:
+
+```json
+"statusLine": {
+  "type": "command",
+  "command": "C:/Python314/python.exe D:/development/projects/claudometer/pc/statusline.py"
+}
+```
+
+| Task         | Command                                              |
+|--------------|------------------------------------------------------|
+| Run the app  | `pc\.venv\Scripts\python.exe pc\claudometer.py`      |
+| Run the tests | `cd pc; .venv\Scripts\python.exe -m unittest`       |
+
+The app and the serial monitor cannot use the port at the same time. Stop the app
+with Ctrl+C before an upload. Claude numbers change after each Claude Code reply in
+a terminal on this PC. Codex numbers are read every two minutes.
+
 ## USB messages
 
 The PC sends one line of JSON for each update, ending with a newline. It then
@@ -70,7 +102,8 @@ waits for the answer before it sends the next line.
 | `age`      | Seconds since the PC got these numbers | Whole number, 0 to 31536000 |
 
 A line can hold `claude`, `codex` or both, up to 511 characters. A service that is
-left out keeps its last numbers, but a service that is present needs all five fields.
+left out keeps its last numbers. A service that is present always needs `age`. Leave
+out a window, or only its reset time, when it is not known: the screen shows `--`.
 
 | Answer         | Meaning                                                      |
 |----------------|--------------------------------------------------------------|

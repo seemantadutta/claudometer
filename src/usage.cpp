@@ -37,6 +37,24 @@ static bool readSeconds(JsonObjectConst from, const char *service, const char *k
   return true;
 }
 
+// A window can be left out when the PC does not know it. Its reset time can be
+// left out too, but a reset time without a percentage is a mistake.
+static bool readWindow(JsonObjectConst from, const char *service, const char *key,
+                       const char *resetKey, uint32_t maxReset, UsageWindow &out,
+                       char *error, size_t errorSize) {
+  const bool hasReset = !from[resetKey].isNull();
+  if (from[key].isNull() && !hasReset) return true;
+  if (!readPercent(from, service, key, out.percent, error, errorSize)) return false;
+  out.known = true;
+  if (!hasReset) return true;
+
+  uint32_t reset;
+  if (!readSeconds(from, service, resetKey, maxReset, reset, error, errorSize)) return false;
+  out.resetKnown = true;
+  out.resetsAt = nowSeconds() + reset;
+  return true;
+}
+
 static bool readService(JsonVariantConst value, const char *service, Usage &out,
                         char *error, size_t errorSize) {
   if (!value.is<JsonObjectConst>()) {
@@ -46,20 +64,15 @@ static bool readService(JsonVariantConst value, const char *service, Usage &out,
   const JsonObjectConst from = value;
 
   Usage fresh;
-  uint32_t fiveHourReset, sevenDayReset, age;
-  if (!readPercent(from, service, "h5", fresh.fiveHour.percent, error, errorSize) ||
-      !readSeconds(from, service, "h5_reset", MAX_FIVE_HOUR_RESET, fiveHourReset, error, errorSize) ||
-      !readPercent(from, service, "d7", fresh.sevenDay.percent, error, errorSize) ||
-      !readSeconds(from, service, "d7_reset", MAX_SEVEN_DAY_RESET, sevenDayReset, error, errorSize) ||
+  uint32_t age;
+  if (!readWindow(from, service, "h5", "h5_reset", MAX_FIVE_HOUR_RESET, fresh.fiveHour, error, errorSize) ||
+      !readWindow(from, service, "d7", "d7_reset", MAX_SEVEN_DAY_RESET, fresh.sevenDay, error, errorSize) ||
       !readSeconds(from, service, "age", MAX_AGE, age, error, errorSize)) {
     return false;
   }
 
-  const int64_t now = nowSeconds();
   fresh.hasData = true;
-  fresh.fiveHour.resetsAt = now + fiveHourReset;
-  fresh.sevenDay.resetsAt = now + sevenDayReset;
-  fresh.measuredAt = now - age;
+  fresh.measuredAt = nowSeconds() - age;
   out = fresh;
   return true;
 }

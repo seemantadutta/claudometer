@@ -5,8 +5,10 @@
 
 // One usage window: how much is used, and when it starts again.
 struct UsageWindow {
+  bool    known = false;       // the PC does not always know both windows
+  bool    resetKnown = false;
   uint8_t percent = 0;
-  int64_t resetsAt = 0;      // on the nowSeconds() clock
+  int64_t resetsAt = 0;        // on the nowSeconds() clock
 };
 
 // Everything we know about one service.

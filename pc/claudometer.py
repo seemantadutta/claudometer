@@ -1,0 +1,278 @@
+"""Sends Claude and Codex usage to the Claudometer board over USB.
+
+Claude numbers come from the file that statusline.py saves. Codex numbers come
+from `codex app-server`, which uses its own login. This program never reads a
+password or a token.
+"""
+
+import argparse
+import json
+import os
+import queue
+import shutil
+import subprocess
+import threading
+import time
+from pathlib import Path
+
+import serial
+from serial.tools import list_ports
+
+CLAUDE_FILE = Path.home() / ".claudometer" / "claude.json"
+BOARD_USB_ID = (0x303A, 0x1001)          # Espressif USB serial
+LOOP_SECONDS = 2
+RESEND_SECONDS = 10                      # so a restarted board soon has data again
+CODEX_POLL_SECONDS = 120
+CODEX_TIMEOUT_SECONDS = 25
+
+# The most seconds the firmware accepts for each field.
+MAX_RESET = {"h5": 6 * 3600, "d7": 8 * 24 * 3600}
+MAX_AGE = 365 * 24 * 3600
+
+
+def log(words):
+    print(time.strftime("%H:%M:%S"), words, flush=True)
+
+
+# ---------- Reading the numbers ----------
+# Both readers return {"at": time, "h5": (percent, resets_at), "d7": (...)}.
+# A window that is not known is None.
+
+def read_claude(path=CLAUDE_FILE):
+    try:
+        saved = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+    def window(name):
+        found = saved.get(name) or {}
+        percent = found.get("used_percentage")
+        return None if percent is None else (percent, found.get("resets_at"))
+
+    return {"at": saved["saved_at"], "h5": window("five_hour"), "d7": window("seven_day")}
+
+
+def codex_usage(limits, now):
+    """Sorts the Codex windows by their length, not by their position."""
+    usage = {"at": now, "h5": None, "d7": None}
+    for window in (limits.get("primary"), limits.get("secondary")):
+        key = {300: "h5", 10080: "d7"}.get((window or {}).get("windowDurationMins"))
+        if key:
+            usage[key] = (window["usedPercent"], window.get("resetsAt"))
+    return usage
+
+
+def ask_codex(command):
+    process = subprocess.Popen(
+        [command, "app-server"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL, text=True, encoding="utf-8",
+        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    lines = queue.Queue()
+
+    def read_lines():
+        for line in process.stdout:
+            lines.put(line)
+        lines.put(None)
+
+    threading.Thread(target=read_lines, daemon=True).start()
+    deadline = time.monotonic() + CODEX_TIMEOUT_SECONDS
+
+    def send(message):
+        process.stdin.write(json.dumps(message) + "\n")
+        process.stdin.flush()
+
+    def answer(wanted):
+        while True:
+            try:
+                line = lines.get(timeout=max(0.01, deadline - time.monotonic()))
+            except queue.Empty:
+                raise RuntimeError("no answer in time") from None
+            if line is None:
+                raise RuntimeError("codex app-server stopped")
+            message = json.loads(line)
+            if message.get("id") == wanted:
+                if "error" in message:
+                    raise RuntimeError(message["error"].get("message", "unknown error"))
+                return message["result"]
+
+    try:
+        send({"id": 1, "method": "initialize", "params": {"clientInfo": {
+            "name": "claudometer", "title": "Claudometer", "version": "0.1.0"}}})
+        answer(1)
+        send({"method": "initialized"})
+        send({"id": 2, "method": "account/rateLimits/read"})
+        return codex_usage(answer(2)["rateLimits"], time.time())
+    finally:
+        try:
+            process.stdin.close()
+            process.wait(5)
+        except (OSError, subprocess.TimeoutExpired):
+            process.kill()
+
+
+class CodexReader(threading.Thread):
+    """Asks Codex in the background, so a slow answer never holds up the board."""
+
+    def __init__(self):
+        super().__init__(daemon=True)
+        self.latest = None
+
+    def run(self):
+        command = shutil.which("codex")
+        if not command:
+            log("Codex is not installed, so its column stays empty")
+            return
+        problem = None
+        while True:
+            try:
+                self.latest = ask_codex(command)
+                if problem:
+                    log("Codex answers again")
+                problem = None
+            except Exception as error:
+                if str(error) != problem:
+                    problem = str(error)
+                    log(f"Codex usage is not available: {problem}")
+            time.sleep(CODEX_POLL_SECONDS)
+
+
+# ---------- Talking to the board ----------
+
+def service_fields(usage, now):
+    fields = {"age": min(MAX_AGE, max(0, int(now - usage["at"])))}
+    for key in ("h5", "d7"):
+        if usage[key] is None:
+            continue
+        percent, resets_at = usage[key]
+        if resets_at is not None and resets_at <= now:
+            continue                     # that window is over, so its number is too
+        fields[key] = max(0, min(100, round(percent)))
+        if resets_at is not None:
+            fields[f"{key}_reset"] = min(MAX_RESET[key], int(resets_at - now))
+    return fields
+
+
+def build_message(claude, codex, now):
+    message = {name: service_fields(usage, now)
+               for name, usage in (("claude", claude), ("codex", codex)) if usage}
+    return json.dumps(message, separators=(",", ":")) if message else None
+
+
+def find_port():
+    ports = [port.device for port in list_ports.comports()
+             if (port.vid, port.pid) == BOARD_USB_ID]
+    if len(ports) > 1:
+        raise RuntimeError(f"more than one ESP32 found ({', '.join(ports)}), use --port")
+    if not ports:
+        raise RuntimeError("the board is not connected")
+    return ports[0]
+
+
+class Board:
+    def __init__(self, port=None):
+        self.wanted_port = port
+        self.link = None
+
+    def open(self):
+        link = serial.Serial()
+        link.port = self.wanted_port or find_port()
+        link.baudrate = 115200
+        # Never wait inside the Windows driver. If the board disappears at the
+        # wrong moment, a waiting call may not come back.
+        link.timeout = 0
+        link.write_timeout = 0
+        link.dtr = True
+        link.rts = False                 # DTR off with RTS on would restart the board
+        link.open()
+        self.link = link
+        log(f"Connected to the board on {link.port}")
+
+    def send(self, line):
+        if self.link is None:
+            self.open()
+        self.link.reset_input_buffer()
+        # Kept on self, because Windows can still be reading it after write().
+        self.outgoing = line.encode("ascii") + b"\n"
+        self.link.write(self.outgoing)
+        received = b""
+        deadline = time.monotonic() + 3
+        while time.monotonic() < deadline:
+            received += self.link.read(self.link.in_waiting)
+            *answers, received = received.split(b"\n")
+            for answer in (raw.decode("ascii", "replace").strip() for raw in answers):
+                if answer == "OK":
+                    return
+                if answer.startswith("ERR"):
+                    raise RuntimeError(f"the board refused the message: {answer}")
+            time.sleep(0.02)
+        raise RuntimeError("the board did not answer")
+
+    def close(self):
+        if self.link is not None:
+            self.link.close()
+            self.link = None
+
+
+def update_board(options):
+    codex = CodexReader()
+    codex.start()
+    if options.once:
+        wait_for_codex(codex)
+
+    board = Board(options.port)
+    sent = None
+    sent_at = 0.0
+    problem = None
+    while True:
+        numbers = (read_claude(), codex.latest)
+        due = numbers != sent or time.monotonic() - sent_at >= RESEND_SECONDS
+        line = build_message(*numbers, time.time())
+        if line and due:
+            try:
+                board.send(line)
+                if numbers != sent or problem:
+                    log(f"Sent {line}")
+                sent, sent_at, problem = numbers, time.monotonic(), None
+            except (serial.SerialException, OSError, RuntimeError) as error:
+                words = str(error)
+                if board.link is not None and isinstance(error, OSError):
+                    words = f"lost the connection ({words})"
+                board.close()
+                if words != problem:
+                    problem = words
+                    log(f"Cannot update the board: {problem}")
+        if options.once:
+            board.close()
+            return 1 if problem or not line else 0
+        time.sleep(LOOP_SECONDS)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--port", help="COM port, if the board is not found by itself")
+    parser.add_argument("--once", action="store_true", help="send one update, then stop")
+    options = parser.parse_args()
+    if options.once:
+        return update_board(options)
+
+    # The work runs in the background and this thread only waits, so Ctrl+C
+    # works at once, even when the serial driver is stuck.
+    worker = threading.Thread(target=update_board, args=(options,), daemon=True)
+    worker.start()
+    try:
+        while worker.is_alive():
+            worker.join(0.5)
+        return 1                         # it only ends if something went wrong
+    except KeyboardInterrupt:
+        log("Stopped")
+        os._exit(0)
+
+
+def wait_for_codex(codex):
+    deadline = time.monotonic() + CODEX_TIMEOUT_SECONDS
+    while codex.is_alive() and codex.latest is None and time.monotonic() < deadline:
+        time.sleep(0.1)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

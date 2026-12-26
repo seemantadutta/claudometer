@@ -58,8 +58,12 @@ static void bigText(Adafruit_GFX &gfx, int16_t x, int16_t baseline, int16_t maxW
 }
 
 // ---------- Times in words ----------
-static void timeLeft(char *out, size_t size, int64_t resetsAt) {
-  const int64_t left = resetsAt - nowSeconds();
+static void timeLeft(char *out, size_t size, const UsageWindow &window) {
+  if (!window.known || !window.resetKnown) {
+    snprintf(out, size, "--");
+    return;
+  }
+  const int64_t left = window.resetsAt - nowSeconds();
   if (left <= 0) {
     snprintf(out, size, "reset due");
     return;
@@ -90,12 +94,14 @@ static Look lookOf(const Usage &usage, uint16_t colour) {
   Look look;
   const int64_t age = nowSeconds() - usage.measuredAt;
   const bool old = age >= OLD_AFTER_SECONDS;
-  snprintf(look.percent, sizeof(look.percent), "%u%%", usage.fiveHour.percent);
-  snprintf(look.sevenDay, sizeof(look.sevenDay), "7d %u%%", usage.sevenDay.percent);
+  if (usage.fiveHour.known) snprintf(look.percent, sizeof(look.percent), "%u%%", usage.fiveHour.percent);
+  else                      snprintf(look.percent, sizeof(look.percent), "--");
+  if (usage.sevenDay.known) snprintf(look.sevenDay, sizeof(look.sevenDay), "7d %u%%", usage.sevenDay.percent);
+  else                      snprintf(look.sevenDay, sizeof(look.sevenDay), "7d --");
   ageInWords(look.age, sizeof(look.age), age);
-  timeLeft(look.fiveHourLeft, sizeof(look.fiveHourLeft), usage.fiveHour.resetsAt);
-  timeLeft(look.sevenDayLeft, sizeof(look.sevenDayLeft), usage.sevenDay.resetsAt);
-  if (usage.sevenDay.resetsAt > nowSeconds()) {
+  timeLeft(look.fiveHourLeft, sizeof(look.fiveHourLeft), usage.fiveHour);
+  timeLeft(look.sevenDayLeft, sizeof(look.sevenDayLeft), usage.sevenDay);
+  if (usage.sevenDay.resetKnown && usage.sevenDay.resetsAt > nowSeconds()) {
     strlcat(look.sevenDayLeft, " left", sizeof(look.sevenDayLeft));
   }
   look.number    = old ? GREY : WHITE;
