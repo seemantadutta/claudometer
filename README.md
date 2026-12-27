@@ -147,3 +147,7 @@ and red at 95%, unless its numbers are old.
 Hold the button for one second to open the test pages. If the green frame does not
 touch all four edges, or a colour does not match its name, change `SCREEN_TYPE` in
 `src/main.cpp`. If the picture is upside down, change `SCREEN_ROTATION` from 1 to 3.
+
+## License
+
+[MIT](LICENSE)
