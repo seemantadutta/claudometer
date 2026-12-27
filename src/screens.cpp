@@ -20,6 +20,10 @@ constexpr uint16_t TRACK  = rgb(49, 52, 57);
 constexpr uint16_t CLAUDE = rgb(250, 138, 90);
 constexpr uint16_t CODEX  = rgb(90, 202, 250);
 
+// A bar changes colour when its window is nearly used up.
+constexpr uint8_t WARN_PERCENT   = 80;    // yellow from here
+constexpr uint8_t ALMOST_PERCENT = 95;    // red from here
+
 // ---------- Small drawing helpers ----------
 static void text(Adafruit_GFX &gfx, int16_t x, int16_t y, const char *words,
                  uint16_t colour, uint8_t size = 1) {
@@ -87,8 +91,14 @@ static void ageInWords(char *out, size_t size, int64_t age) {
 // Old data keeps its numbers, but in grey and with a yellow age.
 struct Look {
   char     percent[8], age[8], fiveHourLeft[16], sevenDay[12], sevenDayLeft[16];
-  uint16_t number, fill, ageColour;
+  uint16_t number, fiveHourFill, sevenDayFill, ageColour;
 };
+
+static uint16_t fillFor(const UsageWindow &window, uint16_t colour) {
+  if (window.percent >= ALMOST_PERCENT) return RED;
+  if (window.percent >= WARN_PERCENT)   return YELLOW;
+  return colour;
+}
 
 static Look lookOf(const Usage &usage, uint16_t colour) {
   Look look;
@@ -105,7 +115,8 @@ static Look lookOf(const Usage &usage, uint16_t colour) {
     strlcat(look.sevenDayLeft, " left", sizeof(look.sevenDayLeft));
   }
   look.number    = old ? GREY : WHITE;
-  look.fill      = old ? GREY : colour;
+  look.fiveHourFill = old ? GREY : fillFor(usage.fiveHour, colour);
+  look.sevenDayFill = old ? GREY : fillFor(usage.sevenDay, colour);
   look.ageColour = old ? YELLOW : GREY;
   return look;
 }
@@ -123,14 +134,14 @@ static void drawColumn(Adafruit_GFX &gfx, int16_t x, const char *name, uint16_t 
   textRight(gfx, x + 70, 5, look.age, look.ageColour);
   bigText(gfx, x - 2, 44, 72, look.percent, look.number, &FreeSansBold18pt7b, &FreeSansBold12pt7b);
 
-  bar(gfx, x, 50, 69, 8, usage.fiveHour.percent, look.fill);
+  bar(gfx, x, 50, 69, 8, usage.fiveHour.percent, look.fiveHourFill);
   text(gfx, x, 63, "5h resets", GREY);
   text(gfx, x, 73, look.fiveHourLeft, look.number);
 
   gfx.drawFastHLine(x, 87, 69, TRACK);
 
   text(gfx, x, 93, look.sevenDay, look.number);
-  bar(gfx, x, 104, 69, 5, usage.sevenDay.percent, look.fill);
+  bar(gfx, x, 104, 69, 5, usage.sevenDay.percent, look.sevenDayFill);
   text(gfx, x, 114, look.sevenDayLeft, GREY);
 }
 
@@ -145,7 +156,7 @@ static void drawLarge(Adafruit_GFX &gfx, const char *name, uint16_t colour, cons
   textRight(gfx, 156, 8, look.age, look.ageColour);
   bigText(gfx, 3, 62, 152, look.percent, look.number, &FreeSansBold24pt7b, &FreeSansBold18pt7b);
 
-  bar(gfx, 5, 69, 150, 10, usage.fiveHour.percent, look.fill);
+  bar(gfx, 5, 69, 150, 10, usage.fiveHour.percent, look.fiveHourFill);
   text(gfx, 5, 83, "5h resets", GREY);
   textRight(gfx, 156, 83, look.fiveHourLeft, look.number);
 
@@ -153,7 +164,7 @@ static void drawLarge(Adafruit_GFX &gfx, const char *name, uint16_t colour, cons
 
   text(gfx, 5, 102, look.sevenDay, look.number);
   textRight(gfx, 156, 102, look.sevenDayLeft, GREY);
-  bar(gfx, 5, 114, 150, 7, usage.sevenDay.percent, look.fill);
+  bar(gfx, 5, 114, 150, 7, usage.sevenDay.percent, look.sevenDayFill);
 }
 
 void drawView(Adafruit_GFX &gfx, View view, const UsageState &state) {

@@ -13,6 +13,7 @@ from ctypes import wintypes
 from pathlib import Path
 from tkinter import ttk
 
+import startup
 from state import VIEWS
 
 ICON_FILE = Path(__file__).with_name("claudometer.ico")
@@ -186,6 +187,8 @@ class TrayIcon(threading.Thread):
                 MF_CHECKED if view == self.state.view else 0)
         line()
         add(f"Brightness: {self.state.brightness}%...", lambda: self.commands.put("brightness"))
+        starts = startup.is_on()
+        add("Start with Windows", lambda: startup.turn(not starts), MF_CHECKED if starts else 0)
         add("About Claudometer...", lambda: self.commands.put("about"))
         line()
         add("Quit", lambda: self.commands.put("quit"))

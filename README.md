@@ -87,6 +87,11 @@ brightness, open the About window or quit. Windows may hide a new icon behind th
 the brightness in `~/.claudometer/settings.json`, and the menu follows the button on
 the board.
 
+**Start with Windows** in the same menu starts the app when you sign in. Click it again
+to undo that. It is the value `Claudometer` in the registry key
+`HKCU\Software\Microsoft\Windows\CurrentVersion\Run`. If you move the project folder,
+turn it off first and on again after the move.
+
 The backlight is wired to 3V3, so brightness makes the pixels darker, not the
 backlight. At 0% the picture is black, but the backlight still glows a little.
 
@@ -132,7 +137,8 @@ out a window, or only its reset time, when it is not known: the screen shows `--
 | `# ...`        | Any other note for a person. Programs ignore it              |
 
 The XIAO counts down the reset times between updates. Numbers that are five
-minutes old or more turn grey, and their age turns yellow.
+minutes old or more turn grey, and their age turns yellow. A bar turns yellow at 80%
+and red at 95%, unless its numbers are old.
 
 ## If the screen looks wrong
 

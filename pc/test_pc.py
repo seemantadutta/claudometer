@@ -4,6 +4,7 @@ import unittest
 from pathlib import Path
 
 import claudometer
+import startup
 import statusline
 from state import State
 
@@ -69,6 +70,17 @@ class Settings(unittest.TestCase):
             for words in ("", "[]", '{"view": "x", "brightness": 101}', '{"brightness": true}'):
                 path.write_text(words, encoding="utf-8")
                 self.assertEqual(State(path).settings(), {"view": "both", "brightness": 100})
+
+
+class Startup(unittest.TestCase):
+    def test_on_and_off(self):
+        name = "ClaudometerTest"             # never touches the real entry
+        self.addCleanup(startup.turn, False, name)
+        startup.turn(True, name)
+        self.assertTrue(startup.is_on(name))
+        startup.turn(False, name)
+        self.assertFalse(startup.is_on(name))
+        startup.turn(False, name)            # off twice is not an error
 
 
 class StatusLine(unittest.TestCase):
