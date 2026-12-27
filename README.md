@@ -5,6 +5,8 @@ Seeed Studio XIAO ESP32-S3. A small PC app sends the numbers to it over USB.
 
 ## Wiring
 
+![Wiring diagram: the XIAO ESP32-S3, the screen and the button](docs/wiring.svg)
+
 | Part   | Pin | XIAO pin    | Notes                                       |
 |--------|-----|-------------|---------------------------------------------|
 | Screen | RST | D0 (GPIO1)  |                                             |
