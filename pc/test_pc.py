@@ -5,6 +5,7 @@ from pathlib import Path
 
 import claudometer
 import statusline
+from state import State
 
 NOW = 1_000_000
 
@@ -29,6 +30,45 @@ class Messages(unittest.TestCase):
         week = {"usedPercent": 7, "windowDurationMins": 10080, "resetsAt": 2}
         self.assertEqual(claudometer.codex_usage({"primary": week, "secondary": None}, NOW),
                          {"at": NOW, "h5": None, "d7": (7, 2)})
+
+
+class Board(unittest.TestCase):
+    def test_last_view_from_the_button(self):
+        self.assertEqual(claudometer.view_from(["# view claude", "# live views", "# view codex"]),
+                         "codex")
+
+    def test_other_notes(self):
+        self.assertIsNone(claudometer.view_from(["# test pages", "# view 2"]))
+        self.assertIsNone(claudometer.view_from([]))
+
+    def test_answers_and_notes_are_kept_apart(self):
+        class Link:
+            pieces = [b"# view cl", b"aude\r\nOK\r\n"]
+            in_waiting = 0
+
+            def read(self, _):
+                return self.pieces.pop(0)
+
+        board = claudometer.Board()
+        board.link = Link()
+        self.assertEqual(board.read_answers(), [])
+        self.assertEqual(board.read_answers(), ["OK"])
+        self.assertEqual(board.notes, ["# view claude"])
+
+
+class Settings(unittest.TestCase):
+    def test_saved_and_loaded(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "settings.json"
+            State(path).change(view="codex", brightness=0)
+            self.assertEqual(State(path).settings(), {"view": "codex", "brightness": 0})
+
+    def test_bad_file_gives_the_defaults(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "settings.json"
+            for words in ("", "[]", '{"view": "x", "brightness": 101}', '{"brightness": true}'):
+                path.write_text(words, encoding="utf-8")
+                self.assertEqual(State(path).settings(), {"view": "both", "brightness": 100})
 
 
 class StatusLine(unittest.TestCase):

@@ -4,9 +4,6 @@
 
 #include "usage.h"
 
-// The live views, in the order the button shows them.
-enum class View : uint8_t { SideBySide, Claude, Codex };
-constexpr uint8_t VIEW_COUNT = 3;
 constexpr uint8_t TEST_PAGE_COUNT = 2;
 
 // Each function draws a complete 160 x 128 picture.

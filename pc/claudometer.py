@@ -18,6 +18,10 @@ from pathlib import Path
 import serial
 from serial.tools import list_ports
 
+from state import VIEWS, State
+
+VERSION = "0.2.0"
+
 CLAUDE_FILE = Path.home() / ".claudometer" / "claude.json"
 BOARD_USB_ID = (0x303A, 0x1001)          # Espressif USB serial
 LOOP_SECONDS = 2
@@ -97,7 +101,7 @@ def ask_codex(command):
 
     try:
         send({"id": 1, "method": "initialize", "params": {"clientInfo": {
-            "name": "claudometer", "title": "Claudometer", "version": "0.1.0"}}})
+            "name": "claudometer", "title": "Claudometer", "version": VERSION}}})
         answer(1)
         send({"method": "initialized"})
         send({"id": 2, "method": "account/rateLimits/read"})
@@ -172,6 +176,8 @@ class Board:
     def __init__(self, port=None):
         self.wanted_port = port
         self.link = None
+        self.received = b""
+        self.notes = []                  # lines from the board that start with "#"
 
     def open(self):
         link = serial.Serial()
@@ -184,22 +190,34 @@ class Board:
         link.dtr = True
         link.rts = False                 # DTR off with RTS on would restart the board
         link.open()
+        link.reset_input_buffer()
+        self.received = b""
         self.link = link
         log(f"Connected to the board on {link.port}")
+
+    def read_answers(self):
+        """Returns the new answers, and keeps the notes for take_notes()."""
+        self.received += self.link.read(self.link.in_waiting)
+        *lines, self.received = self.received.split(b"\n")
+        lines = [raw.decode("ascii", "replace").strip() for raw in lines]
+        self.notes += [line for line in lines if line.startswith("#")]
+        return [line for line in lines if not line.startswith("#")]
+
+    def take_notes(self):
+        if self.link is not None:
+            self.read_answers()
+        notes, self.notes = self.notes, []
+        return notes
 
     def send(self, line):
         if self.link is None:
             self.open()
-        self.link.reset_input_buffer()
         # Kept on self, because Windows can still be reading it after write().
         self.outgoing = line.encode("ascii") + b"\n"
         self.link.write(self.outgoing)
-        received = b""
         deadline = time.monotonic() + 3
         while time.monotonic() < deadline:
-            received += self.link.read(self.link.in_waiting)
-            *answers, received = received.split(b"\n")
-            for answer in (raw.decode("ascii", "replace").strip() for raw in answers):
+            for answer in self.read_answers():
                 if answer == "OK":
                     return
                 if answer.startswith("ERR"):
@@ -213,7 +231,14 @@ class Board:
             self.link = None
 
 
-def update_board(options):
+def view_from(notes):
+    """The view that the button chose last, or None."""
+    views = [note[len("# view "):] for note in notes if note.startswith("# view ")]
+    return views[-1] if views and views[-1] in VIEWS else None
+
+
+def update_board(options, state=None):
+    """Runs until the program stops. `state` is None for a single update."""
     codex = CodexReader()
     codex.start()
     if options.once:
@@ -222,29 +247,48 @@ def update_board(options):
     board = Board(options.port)
     sent = None
     sent_at = 0.0
+    sent_settings = {}                   # what the board has, empty after a restart
     problem = None
     while True:
         numbers = (read_claude(), codex.latest)
         due = numbers != sent or time.monotonic() - sent_at >= RESEND_SECONDS
         line = build_message(*numbers, time.time())
-        if line and due:
-            try:
+        try:
+            if state:
+                view = view_from(board.take_notes())
+                if view:
+                    state.change(view=view)
+                    sent_settings["view"] = view
+                # Only what changed, so that a new brightness never undoes a button press.
+                new = {name: value for name, value in state.settings().items()
+                       if sent_settings.get(name) != value}
+                if new:
+                    board.send(json.dumps(new, separators=(",", ":")))
+                    sent_settings.update(new)
+            if line and due:
                 board.send(line)
                 if numbers != sent or problem:
                     log(f"Sent {line}")
-                sent, sent_at, problem = numbers, time.monotonic(), None
-            except (serial.SerialException, OSError, RuntimeError) as error:
-                words = str(error)
-                if board.link is not None and isinstance(error, OSError):
-                    words = f"lost the connection ({words})"
-                board.close()
-                if words != problem:
-                    problem = words
-                    log(f"Cannot update the board: {problem}")
+                sent, sent_at = numbers, time.monotonic()
+            problem = None
+            if state:
+                state.status = f"Connected on {board.link.port}"
+        except (serial.SerialException, OSError, RuntimeError) as error:
+            words = str(error)
+            if board.link is not None and isinstance(error, OSError):
+                words = f"lost the connection ({words})"
+            board.close()
+            sent_settings = {}
+            if words != problem:
+                problem = words
+                log(f"Cannot update the board: {problem}")
+            if state:
+                state.status = "Not connected, trying again"
         if options.once:
             board.close()
             return 1 if problem or not line else 0
-        time.sleep(LOOP_SECONDS)
+        state.changed.wait(LOOP_SECONDS)
+        state.changed.clear()
 
 
 def main():
@@ -255,17 +299,20 @@ def main():
     if options.once:
         return update_board(options)
 
-    # The work runs in the background and this thread only waits, so Ctrl+C
-    # works at once, even when the serial driver is stuck.
-    worker = threading.Thread(target=update_board, args=(options,), daemon=True)
+    import tray                          # Windows only, and not needed for --once
+    if not tray.is_first_copy():
+        log("Claudometer already runs")
+        tray.show_message("Claudometer already runs. Look for its icon in the system tray.")
+        return 1
+
+    # The USB work runs in the background, so the menu and Ctrl+C work at once,
+    # even when the serial driver is stuck.
+    state = State()
+    worker = threading.Thread(target=update_board, args=(options, state), daemon=True)
     worker.start()
-    try:
-        while worker.is_alive():
-            worker.join(0.5)
-        return 1                         # it only ends if something went wrong
-    except KeyboardInterrupt:
-        log("Stopped")
-        os._exit(0)
+    stopped_by_user = tray.run(state, VERSION, worker)
+    log("Stopped")
+    os._exit(0 if stopped_by_user else 1)
 
 
 def wait_for_codex(codex):

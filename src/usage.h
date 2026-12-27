@@ -30,7 +30,19 @@ int64_t nowSeconds();
 // Data older than this is drawn as old.
 constexpr int64_t OLD_AFTER_SECONDS = 5 * 60;
 
+// The live views, in the order the button shows them.
+enum class View : uint8_t { SideBySide, Claude, Codex };
+constexpr uint8_t VIEW_COUNT = 3;
+extern const char *const VIEW_NAMES[VIEW_COUNT];   // the names used over USB
+
+// What the user can choose from the PC.
+struct Settings {
+  View    view = View::SideBySide;
+  uint8_t brightness = 100;    // percent, 0 is off
+};
+
 // Reads one JSON line from the PC. When every value is good, it updates `state`
-// and returns true. Otherwise it leaves `state` alone and puts the reason in
-// `error`.
-bool parseUsageLine(const char *line, UsageState &state, char *error, size_t errorSize);
+// and `settings` and returns true. Otherwise it leaves both alone and puts the
+// reason in `error`.
+bool parseLine(const char *line, UsageState &state, Settings &settings,
+               char *error, size_t errorSize);

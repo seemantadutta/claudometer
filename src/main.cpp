@@ -23,7 +23,7 @@
   WHAT IT DOES
   The PC sends one line of JSON over USB for each update (see README.md).
   The XIAO answers "OK" or "ERR <reason>". Lines that start with "#" are notes
-  for a person reading the serial monitor.
+  for a person reading the serial monitor. The PC app also reads "# view".
 
   Short press: next view (both, Claude, Codex)
   Long press : in or out of the screen test pages
@@ -63,16 +63,34 @@ Adafruit_ST7735 tft(&SPI, PIN_TFT_CS, PIN_TFT_DC, PIN_TFT_RST);
 GFXcanvas16 canvas(160, 128);
 
 UsageState usage;
-uint8_t    view = 0;
+Settings   settings;
 bool       testMode = false;
 uint8_t    testPage = 0;
 uint32_t   pressCount = 0;
 bool       needsRedraw = true;
 
+// Makes the picture darker. The backlight is wired to 3V3 and stays on, so this
+// changes the pixels. A colour that is not black never becomes black above 0%,
+// so the smallest settings can still be read.
+void dimCanvas(uint8_t percent) {
+  const auto dim = [percent](uint16_t level) -> uint16_t {
+    return (level * percent + 99) / 100;
+  };
+  uint16_t *pixel = canvas.getBuffer();
+  for (int32_t i = 0; i < canvas.width() * canvas.height(); i++) {
+    const uint16_t c = pixel[i];
+    pixel[i] = dim(c >> 11) << 11 | dim(c >> 5 & 0x3F) << 5 | dim(c & 0x1F);
+  }
+}
+
 void redraw() {
   needsRedraw = false;
-  if (testMode) drawTestPage(canvas, testPage, pressCount);
-  else          drawView(canvas, static_cast<View>(view), usage);
+  if (testMode) {
+    drawTestPage(canvas, testPage, pressCount);   // always at full brightness
+  } else {
+    drawView(canvas, settings.view, usage);
+    if (settings.brightness < 100) dimCanvas(settings.brightness);
+  }
   tft.drawRGBBitmap(0, 0, canvas.getBuffer(), canvas.width(), canvas.height());
 }
 
@@ -123,15 +141,16 @@ void handlePress(Press press) {
     testPage = (testPage + 1) % TEST_PAGE_COUNT;
     Serial.printf("# test page %u\n", testPage + 1);
   } else {
-    view = (view + 1) % VIEW_COUNT;
-    Serial.printf("# view %u\n", view + 1);
+    const uint8_t next = (static_cast<uint8_t>(settings.view) + 1) % VIEW_COUNT;
+    settings.view = static_cast<View>(next);
+    Serial.printf("# view %s\n", VIEW_NAMES[next]);   // the PC app reads this note
   }
 }
 
 // ---------- USB: one line in, one answer out ----------
 void handleLine(const char *line) {
   char error[80];
-  if (parseUsageLine(line, usage, error, sizeof(error))) {
+  if (parseLine(line, usage, settings, error, sizeof(error))) {
     Serial.println("OK");
     needsRedraw = true;
   } else {

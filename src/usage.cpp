@@ -4,6 +4,8 @@
 #include <ArduinoJson.h>
 #include <esp_timer.h>
 
+const char *const VIEW_NAMES[VIEW_COUNT] = {"both", "claude", "codex"};
+
 int64_t nowSeconds() {
   return esp_timer_get_time() / 1000000;
 }
@@ -77,7 +79,28 @@ static bool readService(JsonVariantConst value, const char *service, Usage &out,
   return true;
 }
 
-bool parseUsageLine(const char *line, UsageState &state, char *error, size_t errorSize) {
+static bool readView(JsonVariantConst value, View &out, char *error, size_t errorSize) {
+  for (uint8_t i = 0; i < VIEW_COUNT; i++) {
+    if (value == VIEW_NAMES[i]) {
+      out = static_cast<View>(i);
+      return true;
+    }
+  }
+  snprintf(error, errorSize, "view must be both, claude or codex");
+  return false;
+}
+
+static bool readBrightness(JsonVariantConst value, uint8_t &out, char *error, size_t errorSize) {
+  if (!value.is<uint8_t>() || value.as<uint8_t>() > 100) {
+    snprintf(error, errorSize, "brightness must be a whole number, 0 to 100");
+    return false;
+  }
+  out = value.as<uint8_t>();
+  return true;
+}
+
+bool parseLine(const char *line, UsageState &state, Settings &settings,
+               char *error, size_t errorSize) {
   JsonDocument doc;
   const DeserializationError jsonError = deserializeJson(doc, line);
   if (jsonError) {
@@ -87,15 +110,21 @@ bool parseUsageLine(const char *line, UsageState &state, char *error, size_t err
 
   const JsonVariantConst claude = doc["claude"];
   const JsonVariantConst codex  = doc["codex"];
-  if (claude.isUnbound() && codex.isUnbound()) {
-    snprintf(error, errorSize, "no claude or codex in the message");
+  const JsonVariantConst view       = doc["view"];
+  const JsonVariantConst brightness = doc["brightness"];
+  if (claude.isUnbound() && codex.isUnbound() && view.isUnbound() && brightness.isUnbound()) {
+    snprintf(error, errorSize, "no claude, codex, view or brightness in the message");
     return false;
   }
 
   // Work on a copy, so a line with one bad value changes nothing.
   UsageState fresh = state;
+  Settings   chosen = settings;
   if (!claude.isUnbound() && !readService(claude, "claude", fresh.claude, error, errorSize)) return false;
   if (!codex.isUnbound()  && !readService(codex,  "codex",  fresh.codex,  error, errorSize)) return false;
+  if (!view.isUnbound()       && !readView(view, chosen.view, error, errorSize)) return false;
+  if (!brightness.isUnbound() && !readBrightness(brightness, chosen.brightness, error, errorSize)) return false;
   state = fresh;
+  settings = chosen;
   return true;
 }

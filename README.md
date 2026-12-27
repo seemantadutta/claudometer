@@ -77,11 +77,21 @@ paths on your PC and forward slashes:
 
 | Task         | Command                                              |
 |--------------|------------------------------------------------------|
-| Run the app  | `pc\.venv\Scripts\python.exe pc\claudometer.py`      |
+| Run the app  | `pc\.venv\Scripts\pythonw.exe pc\claudometer.py`     |
+| Run it with messages in the terminal | `pc\.venv\Scripts\python.exe pc\claudometer.py` |
 | Run the tests | `cd pc; .venv\Scripts\python.exe -m unittest`       |
 
-The app and the serial monitor cannot use the port at the same time. Stop the app
-with Ctrl+C before an upload. Claude numbers change after each Claude Code reply in
+The app puts an icon in the system tray. Click it to choose the view, set the
+brightness, open the About window or quit. Windows may hide a new icon behind the
+`^` arrow; drag it to the taskbar to keep it visible. The app remembers the view and
+the brightness in `~/.claudometer/settings.json`, and the menu follows the button on
+the board.
+
+The backlight is wired to 3V3, so brightness makes the pixels darker, not the
+backlight. At 0% the picture is black, but the backlight still glows a little.
+
+The app and the serial monitor cannot use the port at the same time. Quit the app
+from its menu before an upload. Claude numbers change after each Claude Code reply in
 a terminal on this PC. Codex numbers are read every two minutes.
 
 ## USB messages
@@ -101,15 +111,25 @@ waits for the answer before it sends the next line.
 | `d7_reset` | Seconds until the 7-day window resets  | Whole number, 0 to 691200 |
 | `age`      | Seconds since the PC got these numbers | Whole number, 0 to 31536000 |
 
-A line can hold `claude`, `codex` or both, up to 511 characters. A service that is
+The same message can also hold these settings, with or without numbers:
+
+| Field        | Meaning                             | Accepted values             |
+|--------------|-------------------------------------|-----------------------------|
+| `view`       | What the screen shows               | `both`, `claude` or `codex` |
+| `brightness` | Percent, where 0 is a black picture | Whole number, 0 to 100      |
+
+The board forgets these settings when it restarts, and the app sends them again.
+
+A line can hold any of these fields, up to 511 characters. A service that is
 left out keeps its last numbers. A service that is present always needs `age`. Leave
 out a window, or only its reset time, when it is not known: the screen shows `--`.
 
 | Answer         | Meaning                                                      |
 |----------------|--------------------------------------------------------------|
-| `OK`           | The numbers are on the screen                                |
+| `OK`           | The board uses the new values                                |
 | `ERR <reason>` | The line was refused, and the screen keeps its last numbers  |
-| `# ...`        | A note for a person, such as a view change. Programs ignore it |
+| `# view <name>` | The button changed the view. The PC app reads this          |
+| `# ...`        | Any other note for a person. Programs ignore it              |
 
 The XIAO counts down the reset times between updates. Numbers that are five
 minutes old or more turn grey, and their age turns yellow.
