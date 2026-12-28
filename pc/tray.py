@@ -212,15 +212,15 @@ class TrayIcon(threading.Thread):
         extras = user32.CreatePopupMenu()
         state = self.state
         shows = state.show_weather and state.place is not None
-        add("Show weather", lambda: self.show_weather(not shows),
-            MF_CHECKED if shows else 0, to=extras)
-        where = f" ({state.place['name'].split(',')[0]})" if state.place else ""
-        add(f"Set area ZIP code{where}...", lambda: self.commands.put("weather"), to=extras)
         animation = user32.CreatePopupMenu()
         for seconds, words in ANIMATIONS.items():
             add(words, lambda seconds=seconds: state.change(animate=seconds),
                 MF_CHECKED if seconds == state.animate else 0, to=animation)
         user32.AppendMenuW(extras, MF_POPUP, animation, "Animation")
+        add("Show weather", lambda: self.show_weather(not shows),
+            MF_CHECKED if shows else 0, to=extras)
+        where = f" ({state.place['name'].split(',')[0]})" if state.place else ""
+        add(f"Set area ZIP code{where}...", lambda: self.commands.put("weather"), to=extras)
         user32.AppendMenuW(menu, MF_POPUP, extras, "Extras")
         line()
         ports = user32.CreatePopupMenu()

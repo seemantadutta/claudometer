@@ -93,9 +93,9 @@ the board.
 of a monitor instead of below it. **COM port** is best left on Automatic, which finds
 the board by its USB ID. Choose a port only if you have more than one ESP32.
 
-**Extras** has three choices: **Show weather**, **Set area ZIP code**, which
-finds a place by its ZIP code or name, and **Animation**, which sets how many seconds of
-each minute the creature and the weather move. The app then asks
+**Extras** has three choices: **Animation**, which sets how many seconds of
+each minute the creature and the weather move, **Show weather**, and **Set area ZIP
+code**, which finds a place by its ZIP code or name. The app then asks
 [Open-Meteo.com](https://open-meteo.com/) for its weather every 15 minutes and sends it
 only the position of that place, rounded to about 10 km. It asks nothing until
 you set an area, or while **Show weather** is off. Places in the United States use
