@@ -56,12 +56,15 @@ static Pose actPose(uint32_t cycle, uint32_t ms) {
   }
 }
 
-Motion creatureMotion(uint32_t ms) {
+Motion creatureMotion(uint32_t ms, bool resting) {
   const uint32_t cycle = ms / ACT_EVERY_MS;
   const uint32_t inCycle = ms % ACT_EVERY_MS;
   Motion motion;
   motion.steps = cycle * ((ACT_EVERY_MS - ACT_MS) / WALK_STEP_MS);
-  if (inCycle < ACT_MS) {
+  if (resting) {
+    motion.pose = Pose::Stand;
+    if (inCycle > ACT_MS) motion.steps += (inCycle - ACT_MS) / WALK_STEP_MS;
+  } else if (inCycle < ACT_MS) {
     motion.pose = actPose(cycle, inCycle);
   } else {
     motion.pose = Pose::Walk;

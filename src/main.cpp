@@ -58,6 +58,10 @@ constexpr uint8_t SCREEN_ROTATION = 1;
 constexpr uint32_t DEBOUNCE_MS   = 25;
 constexpr uint32_t LONG_PRESS_MS = 1000;
 
+// The creature and the weather move for the first part of each minute, then rest.
+constexpr uint32_t ANIMATION_EVERY_MS = 60000;
+constexpr uint32_t ANIMATION_MS       = 30000;
+
 Adafruit_ST7735 tft(&SPI, PIN_TFT_CS, PIN_TFT_DC, PIN_TFT_RST);
 
 // Each picture is drawn here in memory, then sent to the screen in one go.
@@ -210,8 +214,12 @@ void loop() {
   }
   readSerial();                      // read every waiting line, then draw once
 
-  const Motion nextMotion = settings.animate ? creatureMotion(millis()) : Motion();
-  const uint32_t nextFrame = weatherFrame(settings.sky.weather, millis());
+  // This clock stops during the rest, so everything goes on from where it was.
+  const uint32_t inMinute = millis() % ANIMATION_EVERY_MS;
+  const bool resting = inMinute >= ANIMATION_MS;
+  const uint32_t clock = millis() / ANIMATION_EVERY_MS * ANIMATION_MS + min(inMinute, ANIMATION_MS);
+  const Motion nextMotion = settings.animate ? creatureMotion(clock, resting) : Motion();
+  const uint32_t nextFrame = weatherFrame(settings.sky.weather, clock);
   if (nextMotion != motion || nextFrame != settings.sky.frame) {
     motion = nextMotion;
     settings.sky.frame = nextFrame;

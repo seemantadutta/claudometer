@@ -25,8 +25,9 @@ struct Motion {
   }
 };
 
-// It walks most of the time, and stops for a short act every few seconds.
-Motion creatureMotion(uint32_t ms);
+// It walks most of the time, and stops for a short act every few seconds. While it
+// rests, it stands where it is.
+Motion creatureMotion(uint32_t ms, bool resting);
 
 // Draws it between `left` and `right`, where it walks to and fro and turns at the
 // edges. `y` is the top. Each block is `size` pixels.

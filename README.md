@@ -163,6 +163,7 @@ number, and stops for a moment every few seconds. It turns grey and stays still 
 The weather is shown above it and the temperature in the title row, once you set your
 area in the PC app. Rain, snow and sunshine move,
 and the creature takes an umbrella for rain, a parka and boots for snow, and sunglasses for sunshine.
+Everything moves for the first 30 seconds of each minute, then rests.
 At night the moon takes the place of the sun, in its real phase.
 
 ## If the screen looks wrong

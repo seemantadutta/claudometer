@@ -68,6 +68,8 @@ constexpr uint16_t LIGHT_CLOUD = 0xD69A;
 constexpr uint16_t DARK_CLOUD  = 0x7BEF;
 constexpr uint16_t MOON      = 0xFF97;
 constexpr uint16_t MOON_DARK = 0x39E8;     // the part that the sun does not light
+constexpr uint16_t CRATER      = 0xC5B0;
+constexpr uint16_t CRATER_DARK = 0x2124;
 
 uint32_t weatherFrame(Weather weather, uint32_t ms) {
   switch (weather) {
@@ -89,6 +91,14 @@ static uint16_t inkFor(char letter, uint32_t frame) {
   }
 }
 
+static bool isCrater(int16_t column, int16_t row) {
+  constexpr int8_t CRATERS[][2] = {{-2, -2}, {1, -2}, {1, -1}, {2, -1}, {-3, 0}, {-1, 1}, {-1, 2}, {2, 2}};
+  for (const auto &crater : CRATERS) {
+    if (crater[0] == column && crater[1] == row) return true;
+  }
+  return false;
+}
+
 // Draws a moon of `radius` blocks round the corner between four blocks. `drawBlock`
 // puts one block on the screen.
 template <typename DrawBlock>
@@ -102,7 +112,9 @@ static void drawMoon(int8_t phase, int16_t centreColumn, int16_t centreRow, int1
       if (dx * dx > space) continue;
       const float half = sqrtf(space);
       const bool lit = phase <= 4 ? dx > half * edge : dx < -half * edge;
-      drawBlock(centreColumn + column, centreRow + row, lit ? MOON : MOON_DARK);
+      uint16_t ink = lit ? MOON : MOON_DARK;
+      if (isCrater(column, row)) ink = lit ? CRATER : CRATER_DARK;
+      drawBlock(centreColumn + column, centreRow + row, ink);
     }
   }
 }
