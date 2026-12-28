@@ -13,6 +13,8 @@ from ctypes import wintypes
 from pathlib import Path
 from tkinter import ttk
 
+from serial.tools import list_ports
+
 import startup
 from state import VIEWS
 
@@ -27,7 +29,7 @@ kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
 WM_NULL, WM_LBUTTONUP, WM_RBUTTONUP, WM_TRAY = 0x0000, 0x0202, 0x0205, 0x8001
 NIM_ADD, NIM_MODIFY, NIM_DELETE = 0, 1, 2
 NIF_MESSAGE, NIF_ICON, NIF_TIP = 1, 2, 4
-MF_GRAYED, MF_CHECKED, MF_SEPARATOR = 0x0001, 0x0008, 0x0800
+MF_GRAYED, MF_CHECKED, MF_POPUP, MF_SEPARATOR = 0x0001, 0x0008, 0x0010, 0x0800
 TPM_RIGHTBUTTON, TPM_NONOTIFY, TPM_RETURNCMD = 0x0002, 0x0080, 0x0100
 IMAGE_ICON, LR_LOADFROMFILE = 1, 0x0010
 SM_CXSMICON = 49
@@ -168,14 +170,26 @@ class TrayIcon(threading.Thread):
             shell32.Shell_NotifyIconW(NIM_ADD, ctypes.byref(self.data))
         return user32.DefWindowProcW(window, message, wparam, lparam)
 
-    def show_menu(self, window):
+    def port_choices(self):
+        """Pairs of a port and its words for the menu. None finds the board by itself."""
+        found = {port.device: port.description or port.device
+                 for port in sorted(list_ports.comports(), key=lambda p: (len(p.device), p.device))}
+        choices = [(None, "Automatic (recommended)")]
+        for port, words in found.items():
+            choices.append((port, words if port in words else f"{port}: {words}"))
+        if self.state.port and self.state.port not in found:
+            choices.append((self.state.port, f"{self.state.port} (not found)"))
+        return choices
+
+    def build_menu(self):
+        """Returns the menu, and what to do for each number in it."""
         actions = {}
         menu = user32.CreatePopupMenu()
 
-        def add(words, action, flags=0):
+        def add(words, action, flags=0, to=menu):
             number = len(actions) + 1
             actions[number] = action
-            user32.AppendMenuW(menu, flags, number, words)
+            user32.AppendMenuW(to, flags, number, words)
 
         def line():
             user32.AppendMenuW(menu, MF_SEPARATOR, 0, None)
@@ -187,12 +201,24 @@ class TrayIcon(threading.Thread):
                 MF_CHECKED if view == self.state.view else 0)
         line()
         add(f"Brightness: {self.state.brightness}%...", lambda: self.commands.put("brightness"))
+        flipped = self.state.flip
+        add("Flip the screen upside down", lambda: self.state.change(flip=not flipped),
+            MF_CHECKED if flipped else 0)
+        line()
+        ports = user32.CreatePopupMenu()
+        for port, words in self.port_choices():
+            add(words, lambda port=port: self.state.change(port=port),
+                MF_CHECKED if port == self.state.port else 0, to=ports)
+        user32.AppendMenuW(menu, MF_POPUP, ports, "COM port")
         starts = startup.is_on()
         add("Start with Windows", lambda: startup.turn(not starts), MF_CHECKED if starts else 0)
         add("About Claudometer...", lambda: self.commands.put("about"))
         line()
         add("Quit", lambda: self.commands.put("quit"))
+        return menu, actions
 
+    def show_menu(self, window):
+        menu, actions = self.build_menu()
         point = wintypes.POINT()
         user32.GetCursorPos(ctypes.byref(point))
         self.clicked_at = (point.x, point.y)

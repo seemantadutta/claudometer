@@ -20,13 +20,13 @@ from serial.tools import list_ports
 
 from state import VIEWS, State
 
-VERSION = "0.2.0"
+VERSION = "0.3.0"
 
 CLAUDE_FILE = Path.home() / ".claudometer" / "claude.json"
 BOARD_USB_ID = (0x303A, 0x1001)          # Espressif USB serial
 LOOP_SECONDS = 2
 RESEND_SECONDS = 10                      # so a restarted board soon has data again
-CODEX_POLL_SECONDS = 120
+CODEX_POLL_SECONDS = 30
 CODEX_TIMEOUT_SECONDS = 25
 
 # The most seconds the firmware accepts for each field.
@@ -244,7 +244,7 @@ def update_board(options, state=None):
     if options.once:
         wait_for_codex(codex)
 
-    board = Board(options.port)
+    board = Board(state.port if state else options.port)
     sent = None
     sent_at = 0.0
     sent_settings = {}                   # what the board has, empty after a restart
@@ -253,6 +253,10 @@ def update_board(options, state=None):
         numbers = (read_claude(), codex.latest)
         due = numbers != sent or time.monotonic() - sent_at >= RESEND_SECONDS
         line = build_message(*numbers, time.time())
+        if state and state.port != board.wanted_port:       # chosen in the menu
+            board.close()
+            board.wanted_port = state.port
+            sent, sent_settings, problem = None, {}, None
         try:
             if state:
                 view = view_from(board.take_notes())
@@ -260,7 +264,7 @@ def update_board(options, state=None):
                     state.change(view=view)
                     sent_settings["view"] = view
                 # Only what changed, so that a new brightness never undoes a button press.
-                new = {name: value for name, value in state.settings().items()
+                new = {name: value for name, value in state.board_settings().items()
                        if sent_settings.get(name) != value}
                 if new:
                     board.send(json.dumps(new, separators=(",", ":")))
@@ -283,7 +287,8 @@ def update_board(options, state=None):
                 problem = words
                 log(f"Cannot update the board: {problem}")
             if state:
-                state.status = "Not connected, trying again"
+                where = f" on {board.wanted_port}" if board.wanted_port else ""
+                state.status = f"Not connected{where}, trying again"
         if options.once:
             board.close()
             return 1 if problem or not line else 0
@@ -308,6 +313,8 @@ def main():
     # The USB work runs in the background, so the menu and Ctrl+C work at once,
     # even when the serial driver is stuck.
     state = State()
+    if options.port:
+        state.port = options.port
     worker = threading.Thread(target=update_board, args=(options, state), daemon=True)
     worker.start()
     stopped_by_user = tray.run(state, VERSION, worker)

@@ -50,7 +50,8 @@ constexpr uint8_t PIN_BUTTON  = D4;
 // Try INITR_GREENTAB, then INITR_REDTAB.
 constexpr uint8_t SCREEN_TYPE = INITR_BLACKTAB;
 
-// Picture upside down? Change 1 to 3. (0 and 2 are the portrait ways up.)
+// Which way up the picture is when "flip" is off. The PC app can flip it, so this
+// rarely needs a change. 1 and 3 are the landscape ways up.
 constexpr uint8_t SCREEN_ROTATION = 1;
 
 constexpr uint32_t DEBOUNCE_MS   = 25;
@@ -91,6 +92,7 @@ void redraw() {
     drawView(canvas, settings.view, usage);
     if (settings.brightness < 100) dimCanvas(settings.brightness);
   }
+  tft.setRotation(settings.flip ? (SCREEN_ROTATION + 2) % 4 : SCREEN_ROTATION);
   tft.drawRGBBitmap(0, 0, canvas.getBuffer(), canvas.width(), canvas.height());
 }
 
@@ -186,7 +188,6 @@ void setup() {
 
   SPI.begin(PIN_TFT_CLK, -1, PIN_TFT_DIN, -1);   // the screen never talks back
   tft.initR(SCREEN_TYPE);
-  tft.setRotation(SCREEN_ROTATION);
   canvas.setTextWrap(false);
   redraw();
 }

@@ -39,6 +39,7 @@ extern const char *const VIEW_NAMES[VIEW_COUNT];   // the names used over USB
 struct Settings {
   View    view = View::SideBySide;
   uint8_t brightness = 100;    // percent, 0 is off
+  bool    flip = false;        // picture upside down, for a board mounted the other way up
 };
 
 // Reads one JSON line from the PC. When every value is good, it updates `state`

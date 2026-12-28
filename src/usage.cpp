@@ -112,8 +112,10 @@ bool parseLine(const char *line, UsageState &state, Settings &settings,
   const JsonVariantConst codex  = doc["codex"];
   const JsonVariantConst view       = doc["view"];
   const JsonVariantConst brightness = doc["brightness"];
-  if (claude.isUnbound() && codex.isUnbound() && view.isUnbound() && brightness.isUnbound()) {
-    snprintf(error, errorSize, "no claude, codex, view or brightness in the message");
+  const JsonVariantConst flip       = doc["flip"];
+  if (claude.isUnbound() && codex.isUnbound() && view.isUnbound() &&
+      brightness.isUnbound() && flip.isUnbound()) {
+    snprintf(error, errorSize, "no claude, codex, view, brightness or flip in the message");
     return false;
   }
 
@@ -124,6 +126,13 @@ bool parseLine(const char *line, UsageState &state, Settings &settings,
   if (!codex.isUnbound()  && !readService(codex,  "codex",  fresh.codex,  error, errorSize)) return false;
   if (!view.isUnbound()       && !readView(view, chosen.view, error, errorSize)) return false;
   if (!brightness.isUnbound() && !readBrightness(brightness, chosen.brightness, error, errorSize)) return false;
+  if (!flip.isUnbound()) {
+    if (!flip.is<bool>()) {
+      snprintf(error, errorSize, "flip must be true or false");
+      return false;
+    }
+    chosen.flip = flip.as<bool>();
+  }
   state = fresh;
   settings = chosen;
   return true;

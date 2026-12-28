@@ -17,6 +17,8 @@ class State:
         self.changed = threading.Event()     # wakes the USB thread at once
         self.view = "both"
         self.brightness = 100
+        self.flip = False
+        self.port = None                     # a name such as "COM8", or None to find the board
         self.status = "Starting"
         self.load()
 
@@ -32,19 +34,23 @@ class State:
         brightness = saved.get("brightness")
         if type(brightness) is int and 0 <= brightness <= 100:
             self.brightness = brightness
+        self.flip = saved.get("flip") is True
+        port = saved.get("port")
+        self.port = port if isinstance(port, str) and port else None
 
     def change(self, save=True, **values):
-        """Sets `view`, `brightness` or both."""
+        """Sets one or more of `view`, `brightness`, `flip` and `port`."""
         with self.lock:
             for name, value in values.items():
                 setattr(self, name, value)
             if save:
                 try:
                     self.path.parent.mkdir(exist_ok=True)
-                    self.path.write_text(json.dumps(self.settings()), encoding="utf-8")
+                    self.path.write_text(json.dumps(self.board_settings() | {"port": self.port}), encoding="utf-8")
                 except OSError:
                     pass                     # the choice still works until the app stops
         self.changed.set()
 
-    def settings(self):
-        return {"view": self.view, "brightness": self.brightness}
+    def board_settings(self):
+        """What the board needs to know, with the names it uses."""
+        return {"view": self.view, "brightness": self.brightness, "flip": self.flip}

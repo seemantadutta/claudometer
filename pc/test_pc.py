@@ -1,11 +1,14 @@
 import json
 import tempfile
+import types
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import claudometer
 import startup
 import statusline
+import tray
 from state import State
 
 NOW = 1_000_000
@@ -61,15 +64,16 @@ class Settings(unittest.TestCase):
     def test_saved_and_loaded(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "settings.json"
-            State(path).change(view="codex", brightness=0)
-            self.assertEqual(State(path).settings(), {"view": "codex", "brightness": 0})
+            State(path).change(view="codex", brightness=0, flip=True, port="COM8")
+            self.assertEqual(State(path).board_settings(), {"view": "codex", "brightness": 0, "flip": True})
+            self.assertEqual(State(path).port, "COM8")
 
     def test_bad_file_gives_the_defaults(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "settings.json"
             for words in ("", "[]", '{"view": "x", "brightness": 101}', '{"brightness": true}'):
                 path.write_text(words, encoding="utf-8")
-                self.assertEqual(State(path).settings(), {"view": "both", "brightness": 100})
+                self.assertEqual(State(path).board_settings(), {"view": "both", "brightness": 100, "flip": False})
 
 
 class Startup(unittest.TestCase):
@@ -81,6 +85,20 @@ class Startup(unittest.TestCase):
         startup.turn(False, name)
         self.assertFalse(startup.is_on(name))
         startup.turn(False, name)            # off twice is not an error
+
+
+class Menu(unittest.TestCase):
+    def test_ports(self):
+        with tempfile.TemporaryDirectory() as folder:
+            state = State(Path(folder) / "settings.json")
+            state.port = "COM9"
+            icon = tray.TrayIcon(state, None)
+            ports = [types.SimpleNamespace(device="COM10", description="Other"),
+                     types.SimpleNamespace(device="COM8", description="USB Serial Device (COM8)")]
+            with mock.patch.object(tray.list_ports, "comports", return_value=ports):
+                self.assertEqual(icon.port_choices(), [
+                    (None, "Automatic (recommended)"), ("COM8", "USB Serial Device (COM8)"),
+                    ("COM10", "COM10: Other"), ("COM9", "COM9 (not found)")])
 
 
 class StatusLine(unittest.TestCase):

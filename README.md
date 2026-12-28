@@ -84,10 +84,14 @@ paths on your PC and forward slashes:
 | Run the tests | `cd pc; .venv\Scripts\python.exe -m unittest`       |
 
 The app puts an icon in the system tray. Click it to choose the view, set the
-brightness, open the About window or quit. Windows may hide a new icon behind the
-`^` arrow; drag it to the taskbar to keep it visible. The app remembers the view and
-the brightness in `~/.claudometer/settings.json`, and the menu follows the button on
+brightness, flip the screen, choose the COM port, open the About window or quit. Windows may hide a new icon behind the
+`^` arrow; drag it to the taskbar to keep it visible. The app remembers your
+choices in `~/.claudometer/settings.json`, and the menu follows the button on
 the board.
+
+**Flip the screen upside down** is for a board mounted the other way up, such as on top
+of a monitor instead of below it. **COM port** is best left on Automatic, which finds
+the board by its USB ID. Choose a port only if you have more than one ESP32.
 
 **Start with Windows** in the same menu starts the app when you sign in. Click it again
 to undo that. It is the value `Claudometer` in the registry key
@@ -99,7 +103,7 @@ backlight. At 0% the picture is black, but the backlight still glows a little.
 
 The app and the serial monitor cannot use the port at the same time. Quit the app
 from its menu before an upload. Claude numbers change after each Claude Code reply in
-a terminal on this PC. Codex numbers are read every two minutes.
+a terminal on this PC. Codex numbers are read every 30 seconds.
 
 ## USB messages
 
@@ -124,6 +128,7 @@ The same message can also hold these settings, with or without numbers:
 |--------------|-------------------------------------|-----------------------------|
 | `view`       | What the screen shows               | `both`, `claude` or `codex` |
 | `brightness` | Percent, where 0 is a black picture | Whole number, 0 to 100      |
+| `flip`       | Turns the picture upside down       | `true` or `false`           |
 
 The board forgets these settings when it restarts, and the app sends them again.
 
@@ -146,7 +151,8 @@ and red at 95%, unless its numbers are old.
 
 Hold the button for one second to open the test pages. If the green frame does not
 touch all four edges, or a colour does not match its name, change `SCREEN_TYPE` in
-`src/main.cpp`. If the picture is upside down, change `SCREEN_ROTATION` from 1 to 3.
+`src/main.cpp`. If the picture is upside down, use **Flip the screen
+upside down** in the PC app.
 
 ## License
 
