@@ -146,9 +146,10 @@ bool parseLine(const char *line, UsageState &state, Settings &settings,
   const JsonVariantConst weather    = doc["weather"];
   const JsonVariantConst animate    = doc["animate"];
   const JsonVariantConst temperature = doc["temperature"];
+  const JsonVariantConst moon       = doc["moon"];
   if (claude.isUnbound() && codex.isUnbound() && view.isUnbound() &&
       brightness.isUnbound() && flip.isUnbound() && weather.isUnbound() &&
-      animate.isUnbound() && temperature.isUnbound()) {
+      animate.isUnbound() && temperature.isUnbound() && moon.isUnbound()) {
     snprintf(error, errorSize, "nothing known in the message");
     return false;
   }
@@ -173,6 +174,13 @@ bool parseLine(const char *line, UsageState &state, Settings &settings,
   if (!brightness.isUnbound() && !readBrightness(brightness, chosen.brightness, error, errorSize)) return false;
   if (!flip.isUnbound()    && !readBool(flip, "flip", chosen.flip, error, errorSize)) return false;
   if (!animate.isUnbound() && !readBool(animate, "animate", chosen.animate, error, errorSize)) return false;
+  if (!moon.isUnbound()) {
+    if (!moon.is<int8_t>() || moon.as<int8_t>() < -1 || moon.as<int8_t>() > 7) {
+      snprintf(error, errorSize, "moon must be a whole number, -1 to 7");
+      return false;
+    }
+    chosen.sky.moon = moon.as<int8_t>();
+  }
   if (!temperature.isUnbound() &&
       !readTemperature(temperature, chosen.sky.temperature, error, errorSize)) return false;
   state = fresh;

@@ -1,3 +1,4 @@
+import datetime
 import json
 import tempfile
 import types
@@ -67,7 +68,8 @@ class Settings(unittest.TestCase):
             path = Path(folder) / "settings.json"
             State(path).change(view="codex", brightness=0, flip=True, port="COM8")
             self.assertEqual(State(path).board_settings(), {"view": "codex", "brightness": 0, "flip": True, "animate": True,
-                              "weather": "none", "temperature": ""})
+                              "weather": "none", "temperature": "",
+                              "moon": -1})
             self.assertEqual(State(path).port, "COM8")
 
     def test_bad_file_gives_the_defaults(self):
@@ -76,7 +78,8 @@ class Settings(unittest.TestCase):
             for words in ("", "[]", '{"view": "x", "brightness": 101}', '{"brightness": true}'):
                 path.write_text(words, encoding="utf-8")
                 self.assertEqual(State(path).board_settings(), {"view": "both", "brightness": 100, "flip": False,
-                                  "animate": True, "weather": "none", "temperature": ""})
+                                  "animate": True, "weather": "none", "temperature": "",
+                              "moon": -1})
 
 
 class Startup(unittest.TestCase):
@@ -111,10 +114,21 @@ class Weather(unittest.TestCase):
 
     def test_current_weather(self):
         place = {"name": "Oslo", "latitude": 59.9, "longitude": 10.7, "fahrenheit": False}
-        answer = {"current": {"weather_code": 71, "temperature_2m": -0.4}}
+        answer = {"current": {"weather_code": 71, "temperature_2m": -0.4, "is_day": 1}}
         with mock.patch.object(weather, "ask", return_value=answer):
-            self.assertEqual(weather.current_weather(place), ("snow", "0C"))
-            self.assertEqual(weather.current_weather(place | {"fahrenheit": True}), ("snow", "0F"))
+            self.assertEqual(weather.current_weather(place), ("snow", "0C", -1))
+            self.assertEqual(weather.current_weather(place | {"fahrenheit": True}), ("snow", "0F", -1))
+
+    def test_moon(self):
+        def phase(year, month, day, latitude=50):
+            noon = datetime.datetime(year, month, day, 12, tzinfo=datetime.timezone.utc)
+            return weather.moon_phase(noon.timestamp(), latitude)
+
+        self.assertEqual(phase(2024, 4, 8), 0)       # solar eclipse
+        self.assertEqual(phase(2024, 4, 15), 2)
+        self.assertEqual(phase(2025, 3, 14), 4)      # lunar eclipse
+        self.assertEqual(phase(2025, 3, 22), 6)
+        self.assertEqual(phase(2025, 3, 22, latitude=-34), 2)
 
     def test_hidden_weather_is_not_sent(self):
         with tempfile.TemporaryDirectory() as folder:

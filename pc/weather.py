@@ -14,6 +14,8 @@ FORECAST_URL = "https://api.open-meteo.com/v1/forecast"
 SEARCH_URL = "https://geocoding-api.open-meteo.com/v1/search"
 POLL_SECONDS = 15 * 60
 RETRY_SECONDS = 60
+NEW_MOON = 947182440                     # 6 January 2000, 18:14 UTC
+MOON_SECONDS = 29.530588853 * 24 * 3600  # from one new moon to the next
 FAHRENHEIT_COUNTRIES = {"US", "PR", "GU", "VI"}
 OLD_SECONDS = 60 * 60                    # after this, no weather is better than old weather
 
@@ -49,12 +51,22 @@ def weather_name(code):
     return "rain"
 
 
+def moon_phase(now, latitude):
+    """0 is a new moon, 2 the first quarter, 4 full and 6 the last quarter."""
+    phase = round((now - NEW_MOON) / MOON_SECONDS * 8) % 8
+    # South of the equator the other side is lit.
+    return phase if latitude >= 0 else -phase % 8
+
+
 def current_weather(place):
-    """The board's words for the weather and the temperature, such as ("rain", "50F")."""
+    """What the board needs: the weather, the temperature and the moon, such as
+    ("rain", "50F", -1). The moon is -1 by day."""
     unit = "fahrenheit" if place.get("fahrenheit") else "celsius"
     now = ask(FORECAST_URL, latitude=place["latitude"], longitude=place["longitude"],
-              current="weather_code,temperature_2m", temperature_unit=unit)["current"]
-    return weather_name(now["weather_code"]), f"{round(now['temperature_2m'])}{unit[0].upper()}"
+              current="weather_code,temperature_2m,is_day", temperature_unit=unit)["current"]
+    return (weather_name(now["weather_code"]),
+            f"{round(now['temperature_2m'])}{unit[0].upper()}",
+            -1 if now["is_day"] else moon_phase(time.time(), place["latitude"]))
 
 
 class WeatherReader(threading.Thread):
@@ -83,12 +95,12 @@ class WeatherReader(threading.Thread):
                         problem = str(error)
                         self.log(f"The weather is not available: {problem}")
                     if good_at is None or time.monotonic() - good_at > OLD_SECONDS:
-                        self.show(place, "none", "")
+                        self.show(place, "none", "", -1)
             else:
-                self.show(place, "none", "")
+                self.show(place, "none", "", -1)
             self.state.weather_wanted.wait(wait)
 
-    def show(self, place, weather, temperature):
+    def show(self, place, weather, temperature, moon):
         # The user can choose another place while the answer is on its way.
         if place == self.state.place:
-            self.state.change(save=False, weather=weather, temperature=temperature)
+            self.state.change(save=False, weather=weather, temperature=temperature, moon=moon)

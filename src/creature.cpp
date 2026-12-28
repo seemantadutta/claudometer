@@ -128,6 +128,16 @@ void drawCreature(Adafruit_GFX &gfx, Creature creature, Outfit outfit, const Mot
     blocks(1, -2, 16, 1, clothes);
     blocks(16, -1, 1, 6, POLE);                                // down to its hand
   }
+  const bool shades = outfit == Outfit::Sunglasses;
+  // Two lenses with a bridge. The shine jumps across a lens instead of a blink.
+  const auto sunglasses = [&](int16_t first, int16_t second, int16_t row) {
+    blocks(first + look, row, second + 4 - first, 1, FACE);
+    for (const int16_t lens : {first, second}) {
+      blocks(lens + look, row, 4, 3, FACE);
+      blocks(lens + look + (pose == Pose::Blink ? 2 : 1), row + 1, 1, 1, FUR);
+    }
+  };
+
   if (isClaude) {
     const int16_t arms = pose == Pose::Happy ? 1 : 4;          // up, or at its sides
     blocks(1, arms, 2, 2, limbs);
@@ -139,6 +149,10 @@ void drawCreature(Adafruit_GFX &gfx, Creature creature, Outfit outfit, const Mot
         blocks(leg - 1, firstUp  ? 8 : 9, 2, 1, BOOTS);
         blocks(leg + 2, secondUp ? 8 : 9, 2, 1, BOOTS);
       }
+    }
+    if (shades) {
+      sunglasses(4, 10, 2);
+      return;
     }
     for (const int16_t eye : {5, 12}) {
       if (pose == Pose::Blink) blocks(eye, 3, 1, 1, FACE);
@@ -154,7 +168,10 @@ void drawCreature(Adafruit_GFX &gfx, Creature creature, Outfit outfit, const Mot
     if (!firstUp)  blocks(3, 9, 3, 1, colour);
     if (!secondUp) blocks(10, 9, 4, 1, colour);
   }
-  if (pose == Pose::Happy) {                                   // ^ ^
+  if (shades) {
+    sunglasses(4, 10, 2);
+    blocks((pose == Pose::Happy ? 6 : 7) + look, 6, pose == Pose::Happy ? 5 : 3, 1, FACE);   // the mouth
+  } else if (pose == Pose::Happy) {                            // ^ ^
     for (const int16_t eye : {5, 10}) {
       blocks(eye, 4, 1, 1, FACE);
       blocks(eye + 1, 3, 1, 1, FACE);

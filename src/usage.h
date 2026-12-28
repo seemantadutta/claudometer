@@ -41,6 +41,7 @@ constexpr uint8_t WEATHER_COUNT = 6;
 struct Sky {
   Weather weather = Weather::None;
   char    temperature[6] = "";   // such as "72F" or "-5C", empty when not known
+  int8_t  moon = -1;             // at night 0 (new) to 7, where 4 is full, or -1 by day
   uint32_t frame = 0;            // which picture of the moving weather to draw
 };
 

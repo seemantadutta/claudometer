@@ -21,6 +21,7 @@ class State:
         self.place = None                    # where to show the weather for, or None
         self.weather = "none"                # the board's name for it
         self.temperature = ""                # such as "72F"
+        self.moon = -1                       # its phase at night, or -1 by day
         self.show_weather = True
         self.animate = True
         self.weather_wanted = threading.Event()   # the place or show_weather changed
@@ -74,4 +75,5 @@ class State:
         return {"view": self.view, "brightness": self.brightness, "flip": self.flip,
                 "animate": self.animate,
                 "weather": self.weather if self.show_weather else "none",
-                "temperature": self.temperature if self.show_weather else ""}
+                "temperature": self.temperature if self.show_weather else "",
+                "moon": self.moon if self.show_weather else -1}

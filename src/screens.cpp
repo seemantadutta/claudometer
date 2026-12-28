@@ -179,18 +179,20 @@ static void placeCreature(Adafruit_GFX &gfx, int16_t numberEnd, int16_t nameEnd,
   const Motion now = old ? Motion() : motion;
   const uint16_t ink = old ? GREY : colour;
   const int16_t weatherX = (numberEnd + 156 - WEATHER_W) / 2;
-  const Outfit outfit = sky.weather == Weather::Rain ? Outfit::Umbrella
-                      : sky.weather == Weather::Snow ? Outfit::Parka : Outfit::None;
+  Outfit outfit = Outfit::None;
+  if (sky.weather == Weather::Rain)  outfit = Outfit::Umbrella;
+  if (sky.weather == Weather::Snow)  outfit = Outfit::Parka;
+  if (sky.weather == Weather::Sunny && sky.moon < 0) outfit = Outfit::Sunglasses;
   const int16_t titleMiddle = (nameEnd + 138) / 2;         // the age starts at 138
   if (156 - numberEnd >= SIZE * CREATURE_W + ROOM) {
     // The weather first, so that the umbrella hides the drops behind it.
-    drawWeather(gfx, sky.weather, sky.frame, weatherX, 22);
+    drawWeather(gfx, sky, weatherX, 22);
     drawCreature(gfx, creature, outfit, now, numberEnd, 156, 45, SIZE, ink);
     temperatureText(gfx, titleMiddle, 5, sky.temperature, 2, WHITE);
   } else {
     const int16_t top = outfit == Outfit::Umbrella ? SIZE * UMBRELLA_H : 3;
     drawCreature(gfx, creature, outfit, now, nameEnd, 134, top, SIZE, ink);
-    drawWeather(gfx, sky.weather, sky.frame, weatherX, 40);
+    drawWeather(gfx, sky, weatherX, 40);
     temperatureText(gfx, (numberEnd + 156) / 2, 28, sky.temperature, 1, WHITE);
   }
 }

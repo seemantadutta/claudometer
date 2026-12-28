@@ -137,6 +137,7 @@ The same message can also hold these settings, with or without numbers:
 | `brightness` | Percent, where 0 is a black picture | Whole number, 0 to 100      |
 | `flip`       | Turns the picture upside down       | `true` or `false`           |
 | `animate`    | The creature walks, or stands still | `true` or `false`           |
+| `moon`       | The phase at night, where 0 is new and 4 is full | Whole number, 0 to 7, or -1 by day |
 | `temperature` | The temperature with its unit      | Such as `72F` or `-5C`, or empty |
 | `weather`    | The weather picture                 | `none`, `sunny`, `partly`, `overcast`, `rain` or `snow` |
 
@@ -161,7 +162,8 @@ The Claude and Codex views each have a small creature that walks to and fro next
 number, and stops for a moment every few seconds. It turns grey and stays still while the numbers are old.
 The weather is shown above it and the temperature in the title row, once you set your
 area in the PC app. Rain, snow and sunshine move,
-and the creature takes an umbrella for rain, and a parka and boots for snow.
+and the creature takes an umbrella for rain, a parka and boots for snow, and sunglasses for sunshine.
+At night the moon takes the place of the sun, in its real phase.
 
 ## If the screen looks wrong
 

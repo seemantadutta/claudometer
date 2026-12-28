@@ -1,5 +1,7 @@
 #include "weather.h"
 
+#include <Arduino.h>
+
 constexpr int16_t BLOCK   = 2;                    // pixels
 constexpr int16_t COLUMNS = WEATHER_W / BLOCK;
 constexpr int16_t ROWS    = WEATHER_H / BLOCK;
@@ -62,12 +64,16 @@ constexpr uint16_t SUN  = 0xFE87;
 constexpr uint16_t DIM  = 0x8B40;
 constexpr uint16_t DROP = 0x3C9F;
 constexpr uint16_t FLAKE = 0xFFFF;
+constexpr uint16_t LIGHT_CLOUD = 0xD69A;
+constexpr uint16_t DARK_CLOUD  = 0x7BEF;
+constexpr uint16_t MOON      = 0xFF97;
+constexpr uint16_t MOON_DARK = 0x39E8;     // the part that the sun does not light
 
 uint32_t weatherFrame(Weather weather, uint32_t ms) {
   switch (weather) {
     case Weather::Sunny:
     case Weather::Partly: return ms / 800;
-    case Weather::Rain:   return ms / 150;
+    case Weather::Rain:   return ms / 100;
     case Weather::Snow:   return ms / 450;
     default:              return 0;          // nothing moves
   }
@@ -78,40 +84,80 @@ static uint16_t inkFor(char letter, uint32_t frame) {
     case 'y': return SUN;
     case '1': return frame % 2 == 0 ? SUN : DIM;
     case '2': return frame % 2 == 0 ? DIM : SUN;
-    case 'g': return 0x7BEF;
-    default:  return 0xD69A;
+    case 'g': return DARK_CLOUD;
+    default:  return LIGHT_CLOUD;
   }
 }
 
-void drawWeather(Adafruit_GFX &gfx, Weather weather, uint32_t frame, int16_t x, int16_t y) {
+// Draws a moon of `radius` blocks round the corner between four blocks. `drawBlock`
+// puts one block on the screen.
+template <typename DrawBlock>
+static void drawMoon(int8_t phase, int16_t centreColumn, int16_t centreRow, int16_t radius,
+                     DrawBlock drawBlock) {
+  const float edge = cosf(phase * PI / 4);       // where the light ends: 1 is the rim
+  for (int16_t row = -radius; row < radius; row++) {
+    for (int16_t column = -radius; column < radius; column++) {
+      const float dx = column + 0.5f, dy = row + 0.5f;
+      const float space = radius * radius + 0.5f - dy * dy;
+      if (dx * dx > space) continue;
+      const float half = sqrtf(space);
+      const bool lit = phase <= 4 ? dx > half * edge : dx < -half * edge;
+      drawBlock(centreColumn + column, centreRow + row, lit ? MOON : MOON_DARK);
+    }
+  }
+}
+
+void drawWeather(Adafruit_GFX &gfx, const Sky &sky, int16_t x, int16_t y) {
+  const uint32_t frame = sky.frame;
+  const bool night = sky.moon >= 0;
+  const auto block = [&](int16_t column, int16_t row, uint16_t ink) {
+    gfx.fillRect(x + column * BLOCK, y + row * BLOCK, BLOCK, BLOCK, ink);
+  };
+
   const char *const *picture;
-  switch (weather) {
-    case Weather::Sunny:    picture = SUNNY;    break;
+  switch (sky.weather) {
+    case Weather::Sunny:
+      if (night) {
+        drawMoon(sky.moon, 7, 5, 4, block);
+        block(1, 1, frame % 2 == 0 ? FLAKE : DARK_CLOUD);      // three stars
+        block(12, 3, frame % 2 == 0 ? DARK_CLOUD : FLAKE);
+        block(2, 8, frame % 2 == 0 ? DARK_CLOUD : FLAKE);
+        return;
+      }
+      picture = SUNNY;
+      break;
     case Weather::Partly:   picture = PARTLY;   break;
     case Weather::Overcast: picture = OVERCAST; break;
     case Weather::Rain:
     case Weather::Snow:     picture = CLOUD;    break;
     default: return;
   }
-  const auto block = [&](int16_t column, int16_t row, uint16_t ink) {
-    gfx.fillRect(x + column * BLOCK, y + row * BLOCK, BLOCK, BLOCK, ink);
-  };
+
+  const bool moonBehind = night && sky.weather == Weather::Partly;
+  if (moonBehind) drawMoon(sky.moon, 5, 3, 3, block);
   for (int16_t row = 0; row < ROWS; row++) {
     for (int16_t column = 0; column < COLUMNS; column++) {
       const char letter = picture[row][column];
-      if (letter != ' ') block(column, row, inkFor(letter, frame));
+      if (letter == ' ' || (moonBehind && letter != 'w')) continue;
+      block(column, row, sky.weather == Weather::Rain ? DARK_CLOUD : inkFor(letter, frame));
     }
   }
 
-  // Each drop or flake falls four rows, then starts again below the cloud.
+  // Rain is a dark cloud with long, fast, blue streaks. Snow is a light cloud with
+  // slow white flakes in the shape of a plus. Both start again below the cloud.
   constexpr int16_t FALL_FROM = 6, FALL_ROWS = ROWS - FALL_FROM;
-  constexpr uint8_t STARTS[] = {0, 2, 1, 3, 0, 2};
-  if (weather == Weather::Rain || weather == Weather::Snow) {
-    for (int16_t i = 0; i < 6; i++) {
-      const int16_t fallen = (frame + STARTS[i]) % FALL_ROWS;
-      const int16_t column = 2 + 2 * i;
-      if (weather == Weather::Rain) block(column, FALL_FROM + fallen, DROP);
-      else block(column - fallen % 2, FALL_FROM + fallen, FLAKE);
+  constexpr uint8_t STARTS[] = {0, 2, 1, 3};
+  for (int16_t i = 0; i < 4; i++) {
+    const int16_t fallen = (frame + STARTS[i]) % FALL_ROWS;
+    if (sky.weather == Weather::Rain) {
+      const int16_t column = 3 + 3 * i;
+      block(column, FALL_FROM + fallen, DROP);
+      if (fallen + 1 < FALL_ROWS) block(column, FALL_FROM + fallen + 1, DROP);
+    } else if (sky.weather == Weather::Snow) {
+      const int16_t middleX = x + 5 + 6 * i + (fallen % 2) * 2;
+      const int16_t middleY = y + FALL_FROM * BLOCK + 1 + 2 * fallen;
+      gfx.drawFastHLine(middleX - 1, middleY, 3, FLAKE);
+      gfx.drawFastVLine(middleX, middleY - 1, 3, FLAKE);
     }
   }
 }

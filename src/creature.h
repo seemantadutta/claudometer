@@ -8,7 +8,7 @@ enum class Creature : uint8_t { Claude, Codex };
 enum class Pose : uint8_t { Stand, Walk, Blink, LookLeft, LookRight, Happy };
 
 // What it wears or holds. The umbrella needs UMBRELLA_H more blocks above the creature.
-enum class Outfit : uint8_t { None, Umbrella, Parka };
+enum class Outfit : uint8_t { None, Umbrella, Parka, Sunglasses };
 constexpr int16_t UMBRELLA_H = 4;
 
 // Both creatures are this many blocks wide and high.
