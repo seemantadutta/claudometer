@@ -67,7 +67,7 @@ class Settings(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "settings.json"
             State(path).change(view="codex", brightness=0, flip=True, port="COM8")
-            self.assertEqual(State(path).board_settings(), {"view": "codex", "brightness": 0, "flip": True, "animate": True,
+            self.assertEqual(State(path).board_settings(), {"view": "codex", "brightness": 0, "flip": True, "animate": 30,
                               "weather": "none", "temperature": "",
                               "moon": -1})
             self.assertEqual(State(path).port, "COM8")
@@ -75,10 +75,10 @@ class Settings(unittest.TestCase):
     def test_bad_file_gives_the_defaults(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "settings.json"
-            for words in ("", "[]", '{"view": "x", "brightness": 101}', '{"brightness": true}'):
+            for words in ("", "[]", '{"view": "x", "brightness": 101}', '{"brightness": true}', '{"animate": true}', '{"animate": 61}'):
                 path.write_text(words, encoding="utf-8")
                 self.assertEqual(State(path).board_settings(), {"view": "both", "brightness": 100, "flip": False,
-                                  "animate": True, "weather": "none", "temperature": "",
+                                  "animate": 30, "weather": "none", "temperature": "",
                               "moon": -1})
 
 
@@ -135,12 +135,12 @@ class Weather(unittest.TestCase):
             state = State(Path(folder) / "settings.json")
             state.change(weather="rain", temperature="50F")
             self.assertEqual(state.board_settings()["temperature"], "50F")
-            state.change(show_weather=False, animate=False)
+            state.change(show_weather=False, animate=0)
             sent = state.board_settings()
             self.assertEqual((sent["weather"], sent["temperature"], sent["animate"]),
-                             ("none", "", False))
+                             ("none", "", 0))
             self.assertFalse(State(state.path).show_weather)
-            self.assertFalse(State(state.path).animate)
+            self.assertEqual(State(state.path).animate, 0)
 
     def test_place_is_saved_but_weather_is_not(self):
         with tempfile.TemporaryDirectory() as folder:

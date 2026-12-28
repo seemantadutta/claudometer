@@ -23,7 +23,7 @@ class State:
         self.temperature = ""                # such as "72F"
         self.moon = -1                       # its phase at night, or -1 by day
         self.show_weather = True
-        self.animate = True
+        self.animate = 30                    # seconds of movement in each minute
         self.weather_wanted = threading.Event()   # the place or show_weather changed
         self.port = None                     # a name such as "COM8", or None to find the board
         self.status = "Starting"
@@ -48,7 +48,9 @@ class State:
         if isinstance(place, dict) and {"name", "latitude", "longitude"} <= place.keys():
             self.place = place
         self.show_weather = saved.get("show_weather") is not False
-        self.animate = saved.get("animate") is not False
+        animate = saved.get("animate")
+        if type(animate) is int and 0 <= animate <= 60:
+            self.animate = animate
 
     def change(self, save=True, **values):
         """Sets one or more of the values above."""

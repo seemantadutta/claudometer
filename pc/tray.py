@@ -22,6 +22,10 @@ from state import VIEWS
 ICON_FILE = Path(__file__).with_name("claudometer.ico")
 WINDOW_CLASS = "ClaudometerTray"
 
+# Seconds of movement in each minute, and the words for the menu.
+ANIMATIONS = {0: "Off", **{seconds: f"{seconds} seconds each minute" for seconds in range(10, 60, 10)},
+              60: "Always"}
+
 # ---------- The parts of the Windows API used here ----------
 user32 = ctypes.WinDLL("user32", use_last_error=True)
 shell32 = ctypes.WinDLL("shell32", use_last_error=True)
@@ -207,13 +211,16 @@ class TrayIcon(threading.Thread):
             MF_CHECKED if flipped else 0)
         extras = user32.CreatePopupMenu()
         state = self.state
-        shows, animates = state.show_weather and state.place is not None, state.animate
+        shows = state.show_weather and state.place is not None
         add("Show weather", lambda: self.show_weather(not shows),
             MF_CHECKED if shows else 0, to=extras)
-        add("Animate creature", lambda: state.change(animate=not animates),
-            MF_CHECKED if animates else 0, to=extras)
         where = f" ({state.place['name'].split(',')[0]})" if state.place else ""
         add(f"Set area ZIP code{where}...", lambda: self.commands.put("weather"), to=extras)
+        animation = user32.CreatePopupMenu()
+        for seconds, words in ANIMATIONS.items():
+            add(words, lambda seconds=seconds: state.change(animate=seconds),
+                MF_CHECKED if seconds == state.animate else 0, to=animation)
+        user32.AppendMenuW(extras, MF_POPUP, animation, "Animation")
         user32.AppendMenuW(menu, MF_POPUP, extras, "Extras")
         line()
         ports = user32.CreatePopupMenu()

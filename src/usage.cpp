@@ -110,19 +110,11 @@ static bool readTemperature(JsonVariantConst value, char (&out)[6], char *error,
   return true;
 }
 
-static bool readBool(JsonVariantConst value, const char *name, bool &out,
-                     char *error, size_t errorSize) {
-  if (!value.is<bool>()) {
-    snprintf(error, errorSize, "%s must be true or false", name);
-    return false;
-  }
-  out = value.as<bool>();
-  return true;
-}
-
-static bool readBrightness(JsonVariantConst value, uint8_t &out, char *error, size_t errorSize) {
-  if (!value.is<uint8_t>() || value.as<uint8_t>() > 100) {
-    snprintf(error, errorSize, "brightness must be a whole number, 0 to 100");
+// A whole number from 0 to `max`.
+static bool readNumber(JsonVariantConst value, const char *name, uint8_t max, uint8_t &out,
+                       char *error, size_t errorSize) {
+  if (!value.is<uint8_t>() || value.as<uint8_t>() > max) {
+    snprintf(error, errorSize, "%s must be a whole number, 0 to %u", name, max);
     return false;
   }
   out = value.as<uint8_t>();
@@ -171,9 +163,15 @@ bool parseLine(const char *line, UsageState &state, Settings &settings,
                     choice, error, errorSize)) return false;
     chosen.sky.weather = static_cast<Weather>(choice);
   }
-  if (!brightness.isUnbound() && !readBrightness(brightness, chosen.brightness, error, errorSize)) return false;
-  if (!flip.isUnbound()    && !readBool(flip, "flip", chosen.flip, error, errorSize)) return false;
-  if (!animate.isUnbound() && !readBool(animate, "animate", chosen.animate, error, errorSize)) return false;
+  if (!brightness.isUnbound() && !readNumber(brightness, "brightness", 100, chosen.brightness, error, errorSize)) return false;
+  if (!flip.isUnbound()) {
+    if (!flip.is<bool>()) {
+      snprintf(error, errorSize, "flip must be true or false");
+      return false;
+    }
+    chosen.flip = flip.as<bool>();
+  }
+  if (!animate.isUnbound() && !readNumber(animate, "animate", 60, chosen.animate, error, errorSize)) return false;
   if (!moon.isUnbound()) {
     if (!moon.is<int8_t>() || moon.as<int8_t>() < -1 || moon.as<int8_t>() > 7) {
       snprintf(error, errorSize, "moon must be a whole number, -1 to 7");

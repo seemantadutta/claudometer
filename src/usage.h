@@ -50,7 +50,7 @@ struct Settings {
   View    view = View::SideBySide;
   uint8_t brightness = 100;    // percent, 0 is off
   Sky     sky;
-  bool    animate = true;      // the creature walks, or stands still
+  uint8_t animate = 30;        // seconds of movement in each minute: 0 is never, 60 always
   bool    flip = false;        // picture upside down, for a board mounted the other way up
 };
 

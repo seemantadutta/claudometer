@@ -93,8 +93,9 @@ the board.
 of a monitor instead of below it. **COM port** is best left on Automatic, which finds
 the board by its USB ID. Choose a port only if you have more than one ESP32.
 
-**Extras** has three choices: **Show weather**, **Animate creature** and **Set area ZIP
-code**, which finds a place by its ZIP code or name. The app then asks
+**Extras** has three choices: **Show weather**, **Set area ZIP code**, which
+finds a place by its ZIP code or name, and **Animation**, which sets how many seconds of
+each minute the creature and the weather move. The app then asks
 [Open-Meteo.com](https://open-meteo.com/) for its weather every 15 minutes and sends it
 only the position of that place, rounded to about 10 km. It asks nothing until
 you set an area, or while **Show weather** is off. Places in the United States use
@@ -136,7 +137,7 @@ The same message can also hold these settings, with or without numbers:
 | `view`       | What the screen shows               | `both`, `claude` or `codex` |
 | `brightness` | Percent, where 0 is a black picture | Whole number, 0 to 100      |
 | `flip`       | Turns the picture upside down       | `true` or `false`           |
-| `animate`    | The creature walks, or stands still | `true` or `false`           |
+| `animate`    | Seconds of movement in each minute  | Whole number, 0 to 60       |
 | `moon`       | The phase at night, where 0 is new and 4 is full | Whole number, 0 to 7, or -1 by day |
 | `temperature` | The temperature with its unit      | Such as `72F` or `-5C`, or empty |
 | `weather`    | The weather picture                 | `none`, `sunny`, `partly`, `overcast`, `rain` or `snow` |
@@ -163,7 +164,7 @@ number, and stops for a moment every few seconds. It turns grey and stays still 
 The weather is shown above it and the temperature in the title row, once you set your
 area in the PC app. Rain, snow and sunshine move,
 and the creature takes an umbrella for rain, a parka and boots for snow, and sunglasses for sunshine.
-Everything moves for the first 30 seconds of each minute, then rests.
+By default, everything moves for the first 30 seconds of each minute, then rests.
 At night the moon takes the place of the sun, in its real phase.
 
 ## If the screen looks wrong
