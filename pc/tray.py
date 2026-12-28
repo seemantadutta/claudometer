@@ -16,6 +16,7 @@ from tkinter import ttk
 from serial.tools import list_ports
 
 import startup
+import weather
 from state import VIEWS
 
 ICON_FILE = Path(__file__).with_name("claudometer.ico")
@@ -136,7 +137,7 @@ class TrayIcon(threading.Thread):
     def __init__(self, state, commands):
         super().__init__(daemon=True)
         self.state = state
-        self.commands = commands         # "brightness", "about" or "quit"
+        self.commands = commands         # "brightness", "weather", "about" or "quit"
         self.data = None
         self.clicked_at = (0, 0)         # where the mouse was when the menu opened
 
@@ -204,6 +205,16 @@ class TrayIcon(threading.Thread):
         flipped = self.state.flip
         add("Flip the screen upside down", lambda: self.state.change(flip=not flipped),
             MF_CHECKED if flipped else 0)
+        extras = user32.CreatePopupMenu()
+        state = self.state
+        shows, animates = state.show_weather and state.place is not None, state.animate
+        add("Show weather", lambda: self.show_weather(not shows),
+            MF_CHECKED if shows else 0, to=extras)
+        add("Animate creature", lambda: state.change(animate=not animates),
+            MF_CHECKED if animates else 0, to=extras)
+        where = f" ({state.place['name'].split(',')[0]})" if state.place else ""
+        add(f"Set area ZIP code{where}...", lambda: self.commands.put("weather"), to=extras)
+        user32.AppendMenuW(menu, MF_POPUP, extras, "Extras")
         line()
         ports = user32.CreatePopupMenu()
         for port, words in self.port_choices():
@@ -216,6 +227,11 @@ class TrayIcon(threading.Thread):
         line()
         add("Quit", lambda: self.commands.put("quit"))
         return menu, actions
+
+    def show_weather(self, on):
+        self.state.change(show_weather=on)
+        if on and self.state.place is None:
+            self.commands.put("weather")     # it needs a place first
 
     def show_menu(self, window):
         menu, actions = self.build_menu()
@@ -260,10 +276,11 @@ class Windows:
             window.bind("<Escape>", lambda _: window.destroy())
             frame = ttk.Frame(window, padding=20)
             frame.pack()
-            {"brightness": self.fill_brightness, "about": self.fill_about}[name](window, frame)
+            {"brightness": self.fill_brightness, "weather": self.fill_weather,
+             "about": self.fill_about}[name](window, frame)
             window.update_idletasks()
             width, height = window.winfo_reqwidth(), window.winfo_reqheight()
-            if name == "brightness":
+            if name != "about":
                 x, y = place_near(clicked_at, width, height)
             else:
                 x = (window.winfo_screenwidth() - width) // 2
@@ -296,6 +313,66 @@ class Windows:
         ttk.Label(frame, text="0% is off, 100% is full brightness").pack()
         show_value(self.state.brightness)
         slider.focus_set()
+
+    def fill_weather(self, window, frame):
+        window.title("Claudometer area")
+        ttk.Label(frame, text="ZIP code or city").grid(row=0, column=0, columnspan=2, sticky="w")
+        entry = ttk.Entry(frame, width=36)
+        entry.grid(row=1, column=0, pady=6)
+        search = ttk.Button(frame, text="Search")
+        search.grid(row=1, column=1, padx=(6, 0))
+        found = tk.Listbox(frame, height=6, width=50, exportselection=False)
+        found.grid(row=2, column=0, columnspan=2, sticky="ew")
+        place = self.state.place
+        note = ttk.Label(frame, text=f"Now: {place['name']}" if place else "No place chosen")
+        note.grid(row=3, column=0, columnspan=2, sticky="w", pady=6)
+        use = ttk.Button(frame, text="Use this place", state="disabled")
+        use.grid(row=4, column=0, sticky="w")
+        ttk.Label(frame, text="Weather data by Open-Meteo.com", foreground="gray40").grid(
+            row=5, column=0, columnspan=2, sticky="w", pady=(10, 0))
+        places = []
+        answers = queue.Queue()
+
+        def ask(name):                   # in the background, so the window stays alive
+            try:
+                answers.put((weather.find_places(name), "No place found with that name"))
+            except Exception:
+                answers.put(([], "No answer from Open-Meteo.com. Try again."))
+
+        def start(_=None):
+            name = entry.get().strip()
+            if name and search.instate(["!disabled"]):
+                search.state(["disabled"])
+                note.config(text="Searching...")
+                threading.Thread(target=ask, args=(name,), daemon=True).start()
+                window.after(100, show_answer)
+
+        def show_answer():
+            if answers.empty():
+                window.after(100, show_answer)
+                return
+            places[:], problem = answers.get()
+            found.delete(0, "end")
+            for one in places:
+                found.insert("end", one["name"])
+            search.state(["!disabled"])
+            use.state(["!disabled" if places else "disabled"])
+            note.config(text="Choose a place" if places else problem)
+            if places:
+                found.selection_set(0)
+
+        def choose(_=None):
+            if found.curselection():
+                self.state.change(place=places[found.curselection()[0]], show_weather=True, weather="none",
+                                  temperature="")
+                window.destroy()
+
+        search.config(command=start)
+        use.config(command=choose)
+        entry.bind("<Return>", start)
+        found.bind("<Double-Button-1>", choose)
+        found.bind("<Return>", choose)
+        window.after(50, entry.focus_set)
 
     def fill_about(self, window, frame):
         window.title("About Claudometer")

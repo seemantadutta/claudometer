@@ -5,6 +5,8 @@
 #include <esp_timer.h>
 
 const char *const VIEW_NAMES[VIEW_COUNT] = {"both", "claude", "codex"};
+static const char *const WEATHER_NAMES[WEATHER_COUNT] = {"none", "sunny", "partly", "overcast", "rain",
+                                                             "snow"};
 
 int64_t nowSeconds() {
   return esp_timer_get_time() / 1000000;
@@ -79,15 +81,43 @@ static bool readService(JsonVariantConst value, const char *service, Usage &out,
   return true;
 }
 
-static bool readView(JsonVariantConst value, View &out, char *error, size_t errorSize) {
-  for (uint8_t i = 0; i < VIEW_COUNT; i++) {
-    if (value == VIEW_NAMES[i]) {
-      out = static_cast<View>(i);
+// Finds a word in a list of names, and gives its place in that list.
+static bool readChoice(JsonVariantConst value, const char *const *names, uint8_t count,
+                       const char *problem, uint8_t &out, char *error, size_t errorSize) {
+  for (uint8_t i = 0; i < count; i++) {
+    if (value == names[i]) {
+      out = i;
       return true;
     }
   }
-  snprintf(error, errorSize, "view must be both, claude or codex");
+  snprintf(error, errorSize, "%s", problem);
   return false;
+}
+
+// A whole number of up to three digits with its unit, such as "72F" or "-5C".
+static bool readTemperature(JsonVariantConst value, char (&out)[6], char *error, size_t errorSize) {
+  const char *const words = value.is<const char *>() ? value.as<const char *>() : "?";
+  const char *at = words;
+  if (*at == '-') at++;
+  int digits = 0;
+  while (isdigit(*at)) at++, digits++;
+  const bool good = digits >= 1 && digits <= 3 && (*at == 'C' || *at == 'F') && at[1] == '\0';
+  if (!good && *words) {
+    snprintf(error, errorSize, "temperature must be like 72F or -5C, or empty");
+    return false;
+  }
+  strlcpy(out, words, sizeof(out));
+  return true;
+}
+
+static bool readBool(JsonVariantConst value, const char *name, bool &out,
+                     char *error, size_t errorSize) {
+  if (!value.is<bool>()) {
+    snprintf(error, errorSize, "%s must be true or false", name);
+    return false;
+  }
+  out = value.as<bool>();
+  return true;
 }
 
 static bool readBrightness(JsonVariantConst value, uint8_t &out, char *error, size_t errorSize) {
@@ -113,9 +143,13 @@ bool parseLine(const char *line, UsageState &state, Settings &settings,
   const JsonVariantConst view       = doc["view"];
   const JsonVariantConst brightness = doc["brightness"];
   const JsonVariantConst flip       = doc["flip"];
+  const JsonVariantConst weather    = doc["weather"];
+  const JsonVariantConst animate    = doc["animate"];
+  const JsonVariantConst temperature = doc["temperature"];
   if (claude.isUnbound() && codex.isUnbound() && view.isUnbound() &&
-      brightness.isUnbound() && flip.isUnbound()) {
-    snprintf(error, errorSize, "no claude, codex, view, brightness or flip in the message");
+      brightness.isUnbound() && flip.isUnbound() && weather.isUnbound() &&
+      animate.isUnbound() && temperature.isUnbound()) {
+    snprintf(error, errorSize, "nothing known in the message");
     return false;
   }
 
@@ -124,15 +158,23 @@ bool parseLine(const char *line, UsageState &state, Settings &settings,
   Settings   chosen = settings;
   if (!claude.isUnbound() && !readService(claude, "claude", fresh.claude, error, errorSize)) return false;
   if (!codex.isUnbound()  && !readService(codex,  "codex",  fresh.codex,  error, errorSize)) return false;
-  if (!view.isUnbound()       && !readView(view, chosen.view, error, errorSize)) return false;
-  if (!brightness.isUnbound() && !readBrightness(brightness, chosen.brightness, error, errorSize)) return false;
-  if (!flip.isUnbound()) {
-    if (!flip.is<bool>()) {
-      snprintf(error, errorSize, "flip must be true or false");
-      return false;
-    }
-    chosen.flip = flip.as<bool>();
+  uint8_t choice;
+  if (!view.isUnbound()) {
+    if (!readChoice(view, VIEW_NAMES, VIEW_COUNT, "view must be both, claude or codex",
+                    choice, error, errorSize)) return false;
+    chosen.view = static_cast<View>(choice);
   }
+  if (!weather.isUnbound()) {
+    if (!readChoice(weather, WEATHER_NAMES, WEATHER_COUNT,
+                    "weather must be none, sunny, partly, overcast, rain or snow",
+                    choice, error, errorSize)) return false;
+    chosen.sky.weather = static_cast<Weather>(choice);
+  }
+  if (!brightness.isUnbound() && !readBrightness(brightness, chosen.brightness, error, errorSize)) return false;
+  if (!flip.isUnbound()    && !readBool(flip, "flip", chosen.flip, error, errorSize)) return false;
+  if (!animate.isUnbound() && !readBool(animate, "animate", chosen.animate, error, errorSize)) return false;
+  if (!temperature.isUnbound() &&
+      !readTemperature(temperature, chosen.sky.temperature, error, errorSize)) return false;
   state = fresh;
   settings = chosen;
   return true;

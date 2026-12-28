@@ -1,5 +1,7 @@
 #include "screens.h"
 
+#include "weather.h"
+
 #include <Arduino.h>
 #include <Fonts/FreeSansBold12pt7b.h>
 #include <Fonts/FreeSansBold18pt7b.h>
@@ -34,6 +36,22 @@ static void text(Adafruit_GFX &gfx, int16_t x, int16_t y, const char *words,
   gfx.print(words);
 }
 
+// The temperature, centred on `middle`. The built-in font has no degree sign that
+// works at every size, so that is a small ring.
+static void temperatureText(Adafruit_GFX &gfx, int16_t middle, int16_t y, const char *words,
+                            uint8_t size, uint16_t colour) {
+  const int16_t digits = strlen(words) - 1;
+  if (digits < 1) return;
+  const int16_t letter = 6 * size, ring = 2 * size + 2;
+  const int16_t x = middle - (digits * letter + ring + letter) / 2;
+  char number[6];
+  strlcpy(number, words, sizeof(number));
+  number[digits] = '\0';
+  text(gfx, x, y, number, colour, size);
+  gfx.drawRect(x + digits * letter, y, 2 * size, 2 * size, colour);
+  text(gfx, x + digits * letter + ring, y, words + digits, colour, size);
+}
+
 static void textRight(Adafruit_GFX &gfx, int16_t right, int16_t y, const char *words,
                       uint16_t colour) {
   text(gfx, right - 6 * strlen(words), y, words, colour);
@@ -47,7 +65,8 @@ static void bar(Adafruit_GFX &gfx, int16_t x, int16_t y, int16_t w, int16_t h,
 }
 
 // Draws in the big font, or in the small one when the big one is too wide.
-static void bigText(Adafruit_GFX &gfx, int16_t x, int16_t baseline, int16_t maxWidth,
+// Returns where the words end.
+static int16_t bigText(Adafruit_GFX &gfx, int16_t x, int16_t baseline, int16_t maxWidth,
                     const char *words, uint16_t colour,
                     const GFXfont *big, const GFXfont *small) {
   int16_t left, top;
@@ -59,6 +78,7 @@ static void bigText(Adafruit_GFX &gfx, int16_t x, int16_t baseline, int16_t maxW
   gfx.setTextColor(colour);
   gfx.setCursor(x, baseline);          // these fonts are placed by their baseline
   gfx.print(words);
+  return gfx.getCursorX();
 }
 
 // ---------- Times in words ----------
@@ -92,6 +112,7 @@ static void ageInWords(char *out, size_t size, int64_t age) {
 struct Look {
   char     percent[8], age[8], fiveHourLeft[16], sevenDay[12], sevenDayLeft[16];
   uint16_t number, fiveHourFill, sevenDayFill, ageColour;
+  bool     old;
 };
 
 static uint16_t fillFor(const UsageWindow &window, uint16_t colour) {
@@ -114,6 +135,7 @@ static Look lookOf(const Usage &usage, uint16_t colour) {
   if (usage.sevenDay.resetKnown && usage.sevenDay.resetsAt > nowSeconds()) {
     strlcat(look.sevenDayLeft, " left", sizeof(look.sevenDayLeft));
   }
+  look.old       = old;
   look.number    = old ? GREY : WHITE;
   look.fiveHourFill = old ? GREY : fillFor(usage.fiveHour, colour);
   look.sevenDayFill = old ? GREY : fillFor(usage.sevenDay, colour);
@@ -145,7 +167,36 @@ static void drawColumn(Adafruit_GFX &gfx, int16_t x, const char *name, uint16_t 
   text(gfx, x, 114, look.sevenDayLeft, GREY);
 }
 
-static void drawLarge(Adafruit_GFX &gfx, const char *name, uint16_t colour, const Usage &usage) {
+// The creature walks in the space after the percentage, which ends at `numberEnd`,
+// with the weather above it and the temperature in the title row. With "100%" there is
+// no room, so the creature and the temperature change places. The creature is grey and
+// stands still while the numbers are old.
+static void placeCreature(Adafruit_GFX &gfx, int16_t numberEnd, int16_t nameEnd,
+                          Creature creature, uint16_t colour, bool old, const Motion &motion,
+                          const Sky &sky) {
+  constexpr int16_t SIZE = 2;
+  constexpr int16_t ROOM = 12;               // the least it needs to walk
+  const Motion now = old ? Motion() : motion;
+  const uint16_t ink = old ? GREY : colour;
+  const int16_t weatherX = (numberEnd + 156 - WEATHER_W) / 2;
+  const Outfit outfit = sky.weather == Weather::Rain ? Outfit::Umbrella
+                      : sky.weather == Weather::Snow ? Outfit::Parka : Outfit::None;
+  const int16_t titleMiddle = (nameEnd + 138) / 2;         // the age starts at 138
+  if (156 - numberEnd >= SIZE * CREATURE_W + ROOM) {
+    // The weather first, so that the umbrella hides the drops behind it.
+    drawWeather(gfx, sky.weather, sky.frame, weatherX, 22);
+    drawCreature(gfx, creature, outfit, now, numberEnd, 156, 45, SIZE, ink);
+    temperatureText(gfx, titleMiddle, 5, sky.temperature, 2, WHITE);
+  } else {
+    const int16_t top = outfit == Outfit::Umbrella ? SIZE * UMBRELLA_H : 3;
+    drawCreature(gfx, creature, outfit, now, nameEnd, 134, top, SIZE, ink);
+    drawWeather(gfx, sky.weather, sky.frame, weatherX, 40);
+    temperatureText(gfx, (numberEnd + 156) / 2, 28, sky.temperature, 1, WHITE);
+  }
+}
+
+static void drawLarge(Adafruit_GFX &gfx, const char *name, uint16_t colour, const Usage &usage,
+                      Creature creature, const Motion &motion, const Sky &sky) {
   text(gfx, 5, 5, name, colour, 2);
   if (!usage.hasData) {
     text(gfx, 5, 60, "waiting for data", GREY);
@@ -154,7 +205,10 @@ static void drawLarge(Adafruit_GFX &gfx, const char *name, uint16_t colour, cons
 
   const Look look = lookOf(usage, colour);
   textRight(gfx, 156, 8, look.age, look.ageColour);
-  bigText(gfx, 3, 62, 152, look.percent, look.number, &FreeSansBold24pt7b, &FreeSansBold18pt7b);
+  const int16_t end = bigText(gfx, 3, 62, 152, look.percent, look.number,
+                              &FreeSansBold24pt7b, &FreeSansBold18pt7b);
+  placeCreature(gfx, end + 2, 5 + 12 * strlen(name) + 4, creature, colour, look.old, motion,
+                sky);
 
   bar(gfx, 5, 69, 150, 10, usage.fiveHour.percent, look.fiveHourFill);
   text(gfx, 5, 83, "5h resets", GREY);
@@ -167,7 +221,8 @@ static void drawLarge(Adafruit_GFX &gfx, const char *name, uint16_t colour, cons
   bar(gfx, 5, 114, 150, 7, usage.sevenDay.percent, look.sevenDayFill);
 }
 
-void drawView(Adafruit_GFX &gfx, View view, const UsageState &state) {
+void drawView(Adafruit_GFX &gfx, View view, const UsageState &state, const Motion &motion,
+              const Sky &sky) {
   gfx.fillScreen(BLACK);
   switch (view) {
     case View::SideBySide:
@@ -175,8 +230,12 @@ void drawView(Adafruit_GFX &gfx, View view, const UsageState &state) {
       drawColumn(gfx, 86, "CODEX",  CODEX,  state.codex);
       gfx.drawFastVLine(79, 0, 128, TRACK);
       break;
-    case View::Claude: drawLarge(gfx, "CLAUDE", CLAUDE, state.claude); break;
-    case View::Codex:  drawLarge(gfx, "CODEX",  CODEX,  state.codex);  break;
+    case View::Claude:
+      drawLarge(gfx, "CLAUDE", CLAUDE, state.claude, Creature::Claude, motion, sky);
+      break;
+    case View::Codex:
+      drawLarge(gfx, "CODEX", CODEX, state.codex, Creature::Codex, motion, sky);
+      break;
   }
 }
 

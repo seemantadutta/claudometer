@@ -18,6 +18,12 @@ class State:
         self.view = "both"
         self.brightness = 100
         self.flip = False
+        self.place = None                    # where to show the weather for, or None
+        self.weather = "none"                # the board's name for it
+        self.temperature = ""                # such as "72F"
+        self.show_weather = True
+        self.animate = True
+        self.weather_wanted = threading.Event()   # the place or show_weather changed
         self.port = None                     # a name such as "COM8", or None to find the board
         self.status = "Starting"
         self.load()
@@ -37,20 +43,35 @@ class State:
         self.flip = saved.get("flip") is True
         port = saved.get("port")
         self.port = port if isinstance(port, str) and port else None
+        place = saved.get("place")
+        if isinstance(place, dict) and {"name", "latitude", "longitude"} <= place.keys():
+            self.place = place
+        self.show_weather = saved.get("show_weather") is not False
+        self.animate = saved.get("animate") is not False
 
     def change(self, save=True, **values):
-        """Sets one or more of `view`, `brightness`, `flip` and `port`."""
+        """Sets one or more of the values above."""
         with self.lock:
             for name, value in values.items():
                 setattr(self, name, value)
             if save:
                 try:
                     self.path.parent.mkdir(exist_ok=True)
-                    self.path.write_text(json.dumps(self.board_settings() | {"port": self.port}), encoding="utf-8")
+                    self.path.write_text(json.dumps(self.saved_settings()), encoding="utf-8")
                 except OSError:
                     pass                     # the choice still works until the app stops
         self.changed.set()
+        if "place" in values or "show_weather" in values:
+            self.weather_wanted.set()
+
+    def saved_settings(self):
+        return {"view": self.view, "brightness": self.brightness, "flip": self.flip,
+                "port": self.port, "place": self.place, "show_weather": self.show_weather,
+                "animate": self.animate}
 
     def board_settings(self):
         """What the board needs to know, with the names it uses."""
-        return {"view": self.view, "brightness": self.brightness, "flip": self.flip}
+        return {"view": self.view, "brightness": self.brightness, "flip": self.flip,
+                "animate": self.animate,
+                "weather": self.weather if self.show_weather else "none",
+                "temperature": self.temperature if self.show_weather else ""}

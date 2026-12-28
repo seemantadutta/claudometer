@@ -9,6 +9,7 @@ import claudometer
 import startup
 import statusline
 import tray
+import weather
 from state import State
 
 NOW = 1_000_000
@@ -65,7 +66,8 @@ class Settings(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "settings.json"
             State(path).change(view="codex", brightness=0, flip=True, port="COM8")
-            self.assertEqual(State(path).board_settings(), {"view": "codex", "brightness": 0, "flip": True})
+            self.assertEqual(State(path).board_settings(), {"view": "codex", "brightness": 0, "flip": True, "animate": True,
+                              "weather": "none", "temperature": ""})
             self.assertEqual(State(path).port, "COM8")
 
     def test_bad_file_gives_the_defaults(self):
@@ -73,7 +75,8 @@ class Settings(unittest.TestCase):
             path = Path(folder) / "settings.json"
             for words in ("", "[]", '{"view": "x", "brightness": 101}', '{"brightness": true}'):
                 path.write_text(words, encoding="utf-8")
-                self.assertEqual(State(path).board_settings(), {"view": "both", "brightness": 100, "flip": False})
+                self.assertEqual(State(path).board_settings(), {"view": "both", "brightness": 100, "flip": False,
+                                  "animate": True, "weather": "none", "temperature": ""})
 
 
 class Startup(unittest.TestCase):
@@ -85,6 +88,52 @@ class Startup(unittest.TestCase):
         startup.turn(False, name)
         self.assertFalse(startup.is_on(name))
         startup.turn(False, name)            # off twice is not an error
+
+
+class Weather(unittest.TestCase):
+    def test_names(self):
+        self.assertEqual([weather.weather_name(code) for code in (0, 1, 2, 3, 45, 51, 63, 67, 75, 82, 86, 95)],
+                         ["sunny", "sunny", "partly", "overcast", "overcast",
+                          "rain", "rain", "rain", "snow", "rain", "snow", "rain"])
+
+    def test_places(self):
+        answer = {"results": [{"name": "Paris", "admin1": "Texas", "country": "United States",
+                               "country_code": "US",
+                               "latitude": 33.66094, "longitude": -95.55551},
+                              {"name": "Monaco", "latitude": 43.7, "longitude": 7.4}]}
+        with mock.patch.object(weather, "ask", return_value=answer):
+            self.assertEqual(weather.find_places("x"), [
+                {"name": "Paris, Texas, United States", "latitude": 33.7, "longitude": -95.6,
+                 "fahrenheit": True},
+                {"name": "Monaco", "latitude": 43.7, "longitude": 7.4, "fahrenheit": False}])
+        with mock.patch.object(weather, "ask", return_value={}):
+            self.assertEqual(weather.find_places("x"), [])
+
+    def test_current_weather(self):
+        place = {"name": "Oslo", "latitude": 59.9, "longitude": 10.7, "fahrenheit": False}
+        answer = {"current": {"weather_code": 71, "temperature_2m": -0.4}}
+        with mock.patch.object(weather, "ask", return_value=answer):
+            self.assertEqual(weather.current_weather(place), ("snow", "0C"))
+            self.assertEqual(weather.current_weather(place | {"fahrenheit": True}), ("snow", "0F"))
+
+    def test_hidden_weather_is_not_sent(self):
+        with tempfile.TemporaryDirectory() as folder:
+            state = State(Path(folder) / "settings.json")
+            state.change(weather="rain", temperature="50F")
+            self.assertEqual(state.board_settings()["temperature"], "50F")
+            state.change(show_weather=False, animate=False)
+            sent = state.board_settings()
+            self.assertEqual((sent["weather"], sent["temperature"], sent["animate"]),
+                             ("none", "", False))
+            self.assertFalse(State(state.path).show_weather)
+            self.assertFalse(State(state.path).animate)
+
+    def test_place_is_saved_but_weather_is_not(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "settings.json"
+            place = {"name": "Monaco", "latitude": 43.7, "longitude": 7.4}
+            State(path).change(place=place, weather="rain")
+            self.assertEqual((State(path).place, State(path).weather), (place, "none"))
 
 
 class Menu(unittest.TestCase):

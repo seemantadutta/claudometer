@@ -35,10 +35,21 @@ enum class View : uint8_t { SideBySide, Claude, Codex };
 constexpr uint8_t VIEW_COUNT = 3;
 extern const char *const VIEW_NAMES[VIEW_COUNT];   // the names used over USB
 
-// What the user can choose from the PC.
+enum class Weather : uint8_t { None, Sunny, Partly, Overcast, Rain, Snow };
+constexpr uint8_t WEATHER_COUNT = 6;
+
+struct Sky {
+  Weather weather = Weather::None;
+  char    temperature[6] = "";   // such as "72F" or "-5C", empty when not known
+  uint32_t frame = 0;            // which picture of the moving weather to draw
+};
+
+// What the PC sets, apart from the usage.
 struct Settings {
   View    view = View::SideBySide;
   uint8_t brightness = 100;    // percent, 0 is off
+  Sky     sky;
+  bool    animate = true;      // the creature walks, or stands still
   bool    flip = false;        // picture upside down, for a board mounted the other way up
 };
 

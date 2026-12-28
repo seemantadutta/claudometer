@@ -93,6 +93,13 @@ the board.
 of a monitor instead of below it. **COM port** is best left on Automatic, which finds
 the board by its USB ID. Choose a port only if you have more than one ESP32.
 
+**Extras** has three choices: **Show weather**, **Animate creature** and **Set area ZIP
+code**, which finds a place by its ZIP code or name. The app then asks
+[Open-Meteo.com](https://open-meteo.com/) for its weather every 15 minutes and sends it
+only the position of that place, rounded to about 10 km. It asks nothing until
+you set an area, or while **Show weather** is off. Places in the United States use
+Fahrenheit, and others use Celsius. Fog counts as overcast, and storms count as rain.
+
 **Start with Windows** in the same menu starts the app when you sign in. Click it again
 to undo that. It is the value `Claudometer` in the registry key
 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`. If you move the project folder,
@@ -129,6 +136,9 @@ The same message can also hold these settings, with or without numbers:
 | `view`       | What the screen shows               | `both`, `claude` or `codex` |
 | `brightness` | Percent, where 0 is a black picture | Whole number, 0 to 100      |
 | `flip`       | Turns the picture upside down       | `true` or `false`           |
+| `animate`    | The creature walks, or stands still | `true` or `false`           |
+| `temperature` | The temperature with its unit      | Such as `72F` or `-5C`, or empty |
+| `weather`    | The weather picture                 | `none`, `sunny`, `partly`, `overcast`, `rain` or `snow` |
 
 The board forgets these settings when it restarts, and the app sends them again.
 
@@ -146,6 +156,12 @@ out a window, or only its reset time, when it is not known: the screen shows `--
 The XIAO counts down the reset times between updates. Numbers that are five
 minutes old or more turn grey, and their age turns yellow. A bar turns yellow at 80%
 and red at 95%, unless its numbers are old.
+
+The Claude and Codex views each have a small creature that walks to and fro next to the
+number, and stops for a moment every few seconds. It turns grey and stays still while the numbers are old.
+The weather is shown above it and the temperature in the title row, once you set your
+area in the PC app. Rain, snow and sunshine move,
+and the creature takes an umbrella for rain, and a parka and boots for snow.
 
 ## If the screen looks wrong
 

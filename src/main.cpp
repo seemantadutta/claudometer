@@ -36,6 +36,7 @@
 
 #include "screens.h"
 #include "usage.h"
+#include "weather.h"
 
 // ---------- Wiring ----------
 constexpr uint8_t PIN_TFT_RST = D0;
@@ -65,10 +66,12 @@ GFXcanvas16 canvas(160, 128);
 
 UsageState usage;
 Settings   settings;
+int64_t    heardAt = 0;             // when the PC last sent a good line
 bool       testMode = false;
 uint8_t    testPage = 0;
 uint32_t   pressCount = 0;
 bool       needsRedraw = true;
+Motion     motion;                  // of the creature in the Claude and Codex views
 
 // Makes the picture darker. The backlight is wired to 3V3 and stays on, so this
 // changes the pixels. A colour that is not black never becomes black above 0%,
@@ -89,7 +92,9 @@ void redraw() {
   if (testMode) {
     drawTestPage(canvas, testPage, pressCount);   // always at full brightness
   } else {
-    drawView(canvas, settings.view, usage);
+    // The weather has no age on the screen, so it goes away when the PC is silent.
+    const bool silent = nowSeconds() - heardAt >= OLD_AFTER_SECONDS;
+    drawView(canvas, settings.view, usage, motion, silent ? Sky() : settings.sky);
     if (settings.brightness < 100) dimCanvas(settings.brightness);
   }
   tft.setRotation(settings.flip ? (SCREEN_ROTATION + 2) % 4 : SCREEN_ROTATION);
@@ -154,9 +159,12 @@ void handleLine(const char *line) {
   char error[80];
   if (parseLine(line, usage, settings, error, sizeof(error))) {
     Serial.println("OK");
+    heardAt = nowSeconds();
     needsRedraw = true;
   } else {
-    Serial.printf("ERR %s\n", error);
+    // USB sends 64 bytes at a time, and the PC waits for more after a full packet.
+    // An empty line ends an answer of exactly that length.
+    if (Serial.printf("ERR %s\n", error) % 64 == 0) Serial.println();
   }
 }
 
@@ -201,6 +209,14 @@ void loop() {
     needsRedraw = true;
   }
   readSerial();                      // read every waiting line, then draw once
+
+  const Motion nextMotion = settings.animate ? creatureMotion(millis()) : Motion();
+  const uint32_t nextFrame = weatherFrame(settings.sky.weather, millis());
+  if (nextMotion != motion || nextFrame != settings.sky.frame) {
+    motion = nextMotion;
+    settings.sky.frame = nextFrame;
+    if (!testMode && settings.view != View::SideBySide) needsRedraw = true;
+  }
 
   // Once a second, so the countdowns and ages stay right.
   if (needsRedraw || millis() - drawnAt >= 1000) {

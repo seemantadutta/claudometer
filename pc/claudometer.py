@@ -19,8 +19,9 @@ import serial
 from serial.tools import list_ports
 
 from state import VIEWS, State
+from weather import WeatherReader
 
-VERSION = "0.3.0"
+VERSION = "0.4.0"
 
 CLAUDE_FILE = Path.home() / ".claudometer" / "claude.json"
 BOARD_USB_ID = (0x303A, 0x1001)          # Espressif USB serial
@@ -317,6 +318,7 @@ def main():
         state.port = options.port
     worker = threading.Thread(target=update_board, args=(options, state), daemon=True)
     worker.start()
+    WeatherReader(state, log).start()
     stopped_by_user = tray.run(state, VERSION, worker)
     log("Stopped")
     os._exit(0 if stopped_by_user else 1)
