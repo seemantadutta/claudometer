@@ -199,9 +199,9 @@ class StatusLine(unittest.TestCase):
         data = self.data(42.4, 1) | {
             "model": {"display_name": "Opus"}, "effort": {"level": "high"},
             "workspace": {"current_dir": "Z:\\nowhere\\demo"},
-            "context_window": {"remaining_percentage": 80}}
+            "context_window": {"used_percentage": 20}}
         self.assertEqual(statusline.status_text(data),
-                         "Opus | effort:high | demo | ctx:80% left | 5h:42%")
+                         "Opus | effort:high | demo | ctx:20% | 5h:42%")
 
     def test_text_without_data(self):
         self.assertEqual(statusline.status_text({}), "?")

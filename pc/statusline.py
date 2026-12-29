@@ -39,9 +39,9 @@ def status_text(data):
         branch = git_branch(folder)
         parts.append(f"{place} ({branch})" if branch else place)
 
-    remaining = (data.get("context_window") or {}).get("remaining_percentage")
-    if remaining is not None:
-        parts.append(f"ctx:{remaining}% left")
+    context = (data.get("context_window") or {}).get("used_percentage")
+    if context is not None:
+        parts.append(f"ctx:{context}%")
 
     limits = data.get("rate_limits") or {}
     usage = [f"{label}:{limits[key]['used_percentage']:.0f}%"
