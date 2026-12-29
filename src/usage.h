@@ -40,11 +40,18 @@ extern const char *const VIEW_NAMES[VIEW_COUNT];   // the names used over USB
 enum class Weather : uint8_t { None, Sunny, Partly, Overcast, Rain, Snow };
 constexpr uint8_t WEATHER_COUNT = 6;
 
+// Official alerts. A watch means that it can happen, a warning that it does.
+enum class Alert : uint8_t { None, TornadoWatch, TornadoWarning, FloodWatch, FloodWarning };
+constexpr uint8_t ALERT_COUNT = 5;
+
 struct Sky {
   Weather weather = Weather::None;
   char    temperature[6] = "";   // such as "72F" or "-5C", empty when not known
   int8_t  moon = -1;             // at night 0 (new) to 7, where 4 is full, or -1 by day
+  bool    windy = false;         // on top of any weather
+  Alert   alert = Alert::None;   // shown in place of the weather picture
   uint32_t frame = 0;            // which picture of the moving weather to draw
+  uint32_t windFrame = 0;        // the same for the wind
 };
 
 // What the PC sets, apart from the usage.

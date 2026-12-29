@@ -218,10 +218,13 @@ void loop() {
   const bool resting = inMinute >= movingMs;
   const uint32_t clock = now / 60000 * movingMs + min(inMinute, movingMs);
   const Motion nextMotion = creatureMotion(clock, resting);
-  const uint32_t nextFrame = weatherFrame(settings.sky.weather, clock);
-  if (nextMotion != motion || nextFrame != settings.sky.frame) {
+  const uint32_t nextFrame = weatherFrame(settings.sky, clock);
+  const uint32_t nextWind = windFrame(settings.sky, clock);
+  if (nextMotion != motion || nextFrame != settings.sky.frame ||
+      nextWind != settings.sky.windFrame) {
     motion = nextMotion;
     settings.sky.frame = nextFrame;
+    settings.sky.windFrame = nextWind;
     if (!testMode && settings.view != View::SideBySide) needsRedraw = true;
   }
 

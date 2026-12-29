@@ -5,6 +5,15 @@ Seeed Studio XIAO ESP32-S3. A small PC app sends the numbers to it over USB.
 
 <img src="docs/pod.jpg" width="400" alt="The finished pod under a monitor, showing Claude usage, the weather and the context used">
 
+## What it shows
+
+| Both | Claude, in the rain | Codex, in the snow |
+|---|---|---|
+| ![Claude and Codex next to each other](docs/screens/view-both.png) | ![The creature with an umbrella](docs/screens/rain.gif) | ![The creature with a parka](docs/screens/snow.gif) |
+
+See [what you can expect to see](docs/features.md) for every view, colour and kind of
+weather, with pictures.
+
 ## Wiring
 
 ![Wiring diagram: the XIAO ESP32-S3, the screen and the button](docs/wiring.svg)
@@ -113,6 +122,10 @@ only the position of that place, rounded to about 10 km. It asks nothing until
 you set an area, or while **Show weather** is off. Places in the United States use
 Fahrenheit, and others use Celsius. Fog counts as overcast, and storms count as rain.
 
+For a place in the United States, the app also asks the
+[National Weather Service](https://www.weather.gov/) for tornado and flood alerts every
+two minutes, with the same rounded position. Do not depend on the pod for your safety.
+
 **Start with Windows** in the same menu starts the app when you sign in. Click it again
 to undo that. It is the value `Claudometer` in the registry key
 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`. If you move the project folder,
@@ -154,6 +167,8 @@ The same message can also hold these settings, with or without numbers:
 | `moon`       | The phase at night, where 0 is new and 4 is full | Whole number, 0 to 7, or -1 by day |
 | `temperature` | The temperature with its unit      | Such as `72F` or `-5C`, or empty |
 | `weather`    | The weather picture                 | `none`, `sunny`, `partly`, `overcast`, `rain` or `snow` |
+| `windy`      | Adds wind to that picture           | `true` or `false`           |
+| `alert`      | Shown in place of the weather picture | `none`, `tornado_watch`, `tornado_warning`, `flood_watch` or `flood_warning` |
 
 The board forgets these settings when it restarts, and the app sends them again.
 
@@ -179,7 +194,8 @@ number comes from the token counts in the session files in `~/.codex/sessions`.
 The Claude and Codex views each have a small creature that walks to and fro next to the
 number, and stops for a moment every few seconds. It turns grey and stays still while the numbers are old.
 The weather is shown above it and the temperature in the title row, once you set your
-area in the PC app. Rain, snow and sunshine move,
+area in the PC app. When the wind reaches 30 km/h, or its gusts reach
+50 km/h, lines of wind blow past and push the rain and snow sideways. Rain, snow, wind and sunshine move,
 and the creature takes an umbrella for rain, a parka and boots for snow, and sunglasses for sunshine.
 By default, everything moves for the first 30 seconds of each minute, then rests.
 At night the moon takes the place of the sun, in its real phase.

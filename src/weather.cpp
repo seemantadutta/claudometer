@@ -64,6 +64,7 @@ constexpr uint16_t SUN  = 0xFE87;
 constexpr uint16_t DIM  = 0x8B40;
 constexpr uint16_t DROP = 0x3C9F;
 constexpr uint16_t FLAKE = 0xFFFF;
+constexpr uint16_t WIND = 0x9E7D;
 constexpr uint16_t LIGHT_CLOUD = 0xD69A;
 constexpr uint16_t DARK_CLOUD  = 0x7BEF;
 constexpr uint16_t MOON      = 0xFF97;
@@ -71,14 +72,19 @@ constexpr uint16_t MOON_DARK = 0x39E8;     // the part that the sun does not lig
 constexpr uint16_t CRATER      = 0xC5B0;
 constexpr uint16_t CRATER_DARK = 0x2124;
 
-uint32_t weatherFrame(Weather weather, uint32_t ms) {
-  switch (weather) {
+uint32_t weatherFrame(const Sky &sky, uint32_t ms) {
+  if (sky.alert != Alert::None) return ms / 200;
+  switch (sky.weather) {
     case Weather::Sunny:
     case Weather::Partly: return ms / 800;
     case Weather::Rain:   return ms / 100;
     case Weather::Snow:   return ms / 450;
     default:              return 0;          // nothing moves
   }
+}
+
+uint32_t windFrame(const Sky &sky, uint32_t ms) {
+  return sky.windy && sky.weather != Weather::None ? ms / 100 : 0;
 }
 
 static uint16_t inkFor(char letter, uint32_t frame) {
@@ -156,20 +162,113 @@ void drawWeather(Adafruit_GFX &gfx, const Sky &sky, int16_t x, int16_t y) {
   }
 
   // Rain is a dark cloud with long, fast, blue streaks. Snow is a light cloud with
-  // slow white flakes in the shape of a plus. Both start again below the cloud.
+  // slow white flakes in the shape of a plus. Both start again below the cloud. The
+  // wind blows them to the right.
   constexpr int16_t FALL_FROM = 6, FALL_ROWS = ROWS - FALL_FROM;
   constexpr uint8_t STARTS[] = {0, 2, 1, 3};
   for (int16_t i = 0; i < 4; i++) {
     const int16_t fallen = (frame + STARTS[i]) % FALL_ROWS;
     if (sky.weather == Weather::Rain) {
-      const int16_t column = 3 + 3 * i;
+      const int16_t column = sky.windy ? 1 + 3 * i + fallen : 3 + 3 * i;
       block(column, FALL_FROM + fallen, DROP);
-      if (fallen + 1 < FALL_ROWS) block(column, FALL_FROM + fallen + 1, DROP);
+      if (fallen + 1 < FALL_ROWS) block(column + sky.windy, FALL_FROM + fallen + 1, DROP);
     } else if (sky.weather == Weather::Snow) {
-      const int16_t middleX = x + 5 + 6 * i + (fallen % 2) * 2;
+      const int16_t drift = sky.windy ? 3 * fallen - 2 : (fallen % 2) * 2;
+      const int16_t middleX = x + 5 + 6 * i + drift;
       const int16_t middleY = y + FALL_FROM * BLOCK + 1 + 2 * fallen;
       gfx.drawFastHLine(middleX - 1, middleY, 3, FLAKE);
       gfx.drawFastVLine(middleX, middleY - 1, 3, FLAKE);
+    }
+  }
+}
+
+void drawWind(Adafruit_GFX &gfx, const Sky &sky, int16_t left, int16_t right, int16_t y) {
+  if (!sky.windy || sky.weather == Weather::None) return;
+  // A gust is a long line with its front end curled up and back.
+  static const char *const GUST[] = {
+    "       ww ",
+    "         w",
+    "wwwwwwwww ",
+  };
+  constexpr int16_t GUST_ROWS = 3, GUST_COLUMNS = 10, GUSTS = 3;
+  constexpr int16_t HEIGHTS[GUSTS] = {0, 14, 7};          // pixels below `y`
+  const int16_t way = (right - left) / BLOCK + GUST_COLUMNS;
+  for (int16_t gust = 0; gust < GUSTS; gust++) {
+    const int16_t start = (sky.windFrame + gust * way / GUSTS) % way - GUST_COLUMNS;
+    for (int16_t row = 0; row < GUST_ROWS; row++) {
+      for (int16_t column = 0; column < GUST_COLUMNS; column++) {
+        const int16_t x = left + (start + column) * BLOCK;
+        if (GUST[row][column] != 'w' || x < left || x + BLOCK > right) continue;
+        gfx.fillRect(x, y + HEIGHTS[gust] + row * BLOCK, BLOCK, BLOCK, WIND);
+      }
+    }
+  }
+}
+
+// ---------- Alerts ----------
+// t and d = funnel, r = roof, h = house, k = window, a = warning sign
+static const char *const TORNADO[ROWS] = {
+  "ttttttttt  aa ",
+  "ddddddddd  aa ",
+  " ttttttt   aa ",
+  "  dddddd      ",
+  "   ttttt   aa ",
+  "   dddd       ",
+  "    ttt       ",
+  "    dd        ",
+  "    tt        ",
+  "   dddd       ",
+};
+
+// The water is drawn apart, because it moves.
+static const char *const FLOOD[ROWS] = {
+  "    r      aa ",
+  "   rrr     aa ",
+  "  rrrrr    aa ",
+  " rrrrrrr      ",
+  "  hhhhh    aa ",
+  "  hkhkh       ",
+  "  hhhhh       ",
+  "              ",
+  "              ",
+  "              ",
+};
+
+uint16_t alertColour(Alert alert) {
+  const bool warning = alert == Alert::TornadoWarning || alert == Alert::FloodWarning;
+  return warning ? 0xF800 : 0xFE87;
+}
+
+void drawAlert(Adafruit_GFX &gfx, const Sky &sky, int16_t x, int16_t y) {
+  const auto draw = [&](int16_t column, int16_t row, uint16_t ink) {
+    gfx.fillRect(x + column * BLOCK, y + row * BLOCK, BLOCK, BLOCK, ink);
+  };
+  const bool tornado = sky.alert == Alert::TornadoWatch || sky.alert == Alert::TornadoWarning;
+  const char *const *picture = tornado ? TORNADO : FLOOD;
+  constexpr int8_t SWAY[] = {0, 1, 0, -1};                   // the lower part swings most
+  for (int16_t row = 0; row < ROWS; row++) {
+    for (int16_t column = 0; column < COLUMNS; column++) {
+      uint16_t ink;
+      int16_t sway = tornado && row > 3 ? SWAY[(sky.frame + row) % 4] : 0;
+      switch (picture[row][column]) {
+        case ' ': continue;
+        case 't': ink = LIGHT_CLOUD; break;
+        case 'd': ink = DARK_CLOUD;  break;
+        case 'r': ink = 0xC2A8; break;
+        case 'h': ink = LIGHT_CLOUD; break;
+        case 'a': ink = alertColour(sky.alert); sway = 0; break;
+        default:  ink = 0x0000; sway = 0; break;
+      }
+      draw(column + sway, row, ink);
+    }
+  }
+  if (tornado) return;
+  for (int16_t column = 0; column < COLUMNS; column++) {
+    const bool crest = (column + sky.frame) % 4 < 2;
+    if (crest) draw(column, 6, DROP);
+    for (int16_t row = 7; row < ROWS; row++) {
+      const bool light = row == 8 && (column + 40 - sky.frame % 4) % 4 == 0;
+      draw(column, row, light ? WIND : DROP);
     }
   }
 }

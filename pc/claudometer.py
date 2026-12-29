@@ -19,7 +19,7 @@ import serial
 from serial.tools import list_ports
 
 from state import VIEWS, State
-from weather import WeatherReader
+from weather import AlertReader, WeatherReader
 
 VERSION = "0.4.0"
 
@@ -359,6 +359,7 @@ def main():
     worker = threading.Thread(target=update_board, args=(options, state), daemon=True)
     worker.start()
     WeatherReader(state, log).start()
+    AlertReader(state, log).start()
     stopped_by_user = tray.run(state, VERSION, worker)
     log("Stopped")
     os._exit(0 if stopped_by_user else 1)

@@ -95,7 +95,7 @@ class Settings(unittest.TestCase):
             State(path).change(view="codex", brightness=0, flip=True, port="COM8")
             self.assertEqual(State(path).board_settings(), {"view": "codex", "brightness": 0, "flip": True, "animate": 30,
                               "weather": "none", "temperature": "",
-                              "moon": -1})
+                              "moon": -1, "windy": False, "alert": "none"})
             self.assertEqual(State(path).port, "COM8")
 
     def test_bad_file_gives_the_defaults(self):
@@ -105,7 +105,7 @@ class Settings(unittest.TestCase):
                 path.write_text(words, encoding="utf-8")
                 self.assertEqual(State(path).board_settings(), {"view": "both", "brightness": 100, "flip": False,
                                   "animate": 30, "weather": "none", "temperature": "",
-                              "moon": -1})
+                              "moon": -1, "windy": False, "alert": "none"})
 
 
 class Startup(unittest.TestCase):
@@ -142,8 +142,27 @@ class Weather(unittest.TestCase):
         place = {"name": "Oslo", "latitude": 59.9, "longitude": 10.7, "fahrenheit": False}
         answer = {"current": {"weather_code": 71, "temperature_2m": -0.4, "is_day": 1}}
         with mock.patch.object(weather, "ask", return_value=answer):
-            self.assertEqual(weather.current_weather(place), ("snow", "0C", -1))
-            self.assertEqual(weather.current_weather(place | {"fahrenheit": True}), ("snow", "0F", -1))
+            self.assertEqual(weather.current_weather(place), ("snow", "0C", -1, False))
+            self.assertEqual(weather.current_weather(place | {"fahrenheit": True}), ("snow", "0F", -1, False))
+        for wind, gusts, windy in ((29, 49, False), (30, 0, True), (10, 50, True), (None, None, False)):
+            answer["current"] |= {"wind_speed_10m": wind, "wind_gusts_10m": gusts}
+            with mock.patch.object(weather, "ask", return_value=answer):
+                self.assertEqual(weather.current_weather(place)[3], windy)
+
+    def test_alerts(self):
+        self.assertEqual(weather.alert_name([]), "none")
+        self.assertEqual(weather.alert_name(["Wind Advisory", "Flood Advisory"]), "none")
+        self.assertEqual(weather.alert_name(["Flood Watch", "Tornado Watch"]), "tornado_watch")
+        self.assertEqual(weather.alert_name(["Tornado Watch", "Flash Flood Warning"]), "flood_warning")
+        self.assertEqual(weather.alert_name(["Flood Warning", "Tornado Warning"]), "tornado_warning")
+
+    def test_alerts_are_only_asked_in_the_united_states(self):
+        place = {"latitude": 33.7, "longitude": -95.6, "fahrenheit": True}
+        answer = {"features": [{"properties": {"event": "Coastal Flood Watch"}}]}
+        with mock.patch.object(weather, "ask", return_value=answer) as ask:
+            self.assertEqual(weather.current_alert(place), "flood_watch")
+            self.assertEqual(weather.current_alert(place | {"fahrenheit": False}), "none")
+        ask.assert_called_once()
 
     def test_moon(self):
         def phase(year, month, day, latitude=50):
@@ -159,12 +178,14 @@ class Weather(unittest.TestCase):
     def test_hidden_weather_is_not_sent(self):
         with tempfile.TemporaryDirectory() as folder:
             state = State(Path(folder) / "settings.json")
-            state.change(weather="rain", temperature="50F")
+            state.change(weather="rain", temperature="50F", windy=True, alert="flood_watch")
             self.assertEqual(state.board_settings()["temperature"], "50F")
+            self.assertTrue(state.board_settings()["windy"])
+            self.assertEqual(state.board_settings()["alert"], "flood_watch")
             state.change(show_weather=False, animate=0)
             sent = state.board_settings()
-            self.assertEqual((sent["weather"], sent["temperature"], sent["animate"]),
-                             ("none", "", 0))
+            self.assertEqual((sent["weather"], sent["temperature"], sent["animate"], sent["windy"],
+                              sent["alert"]), ("none", "", 0, False, "none"))
             self.assertFalse(State(state.path).show_weather)
             self.assertEqual(State(state.path).animate, 0)
 

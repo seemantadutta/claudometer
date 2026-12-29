@@ -196,6 +196,26 @@ static void drawColumn(Adafruit_GFX &gfx, int16_t x, const char *name, uint16_t 
   text(gfx, x, 114, look.sevenDayLeft, GREY);
 }
 
+// An alert takes the place of the weather and the wind.
+static void drawSky(Adafruit_GFX &gfx, const Sky &sky, int16_t x, int16_t y, int16_t windFrom) {
+  if (sky.alert != Alert::None) {
+    drawAlert(gfx, sky, x, y);
+    return;
+  }
+  drawWeather(gfx, sky, x, y);
+  drawWind(gfx, sky, windFrom, 156, y);
+}
+
+// Two short lines in the title row, centred on `middle`.
+static void alertText(Adafruit_GFX &gfx, int16_t middle, Alert alert) {
+  const bool tornado = alert == Alert::TornadoWatch || alert == Alert::TornadoWarning;
+  const bool warning = alert == Alert::TornadoWarning || alert == Alert::FloodWarning;
+  const char *const lines[] = {tornado ? "TORNADO" : "FLOOD", warning ? "WARNING" : "WATCH"};
+  for (int16_t i = 0; i < 2; i++) {
+    text(gfx, middle - 3 * strlen(lines[i]), 3 + 9 * i, lines[i], alertColour(alert));
+  }
+}
+
 // The creature walks in the space after the percentage, which ends at `numberEnd`,
 // with the weather above it and the temperature in the title row. With "100%" there is
 // no room, so the creature and the temperature change places. The creature is grey and
@@ -209,19 +229,21 @@ static void placeCreature(Adafruit_GFX &gfx, int16_t numberEnd, int16_t nameEnd,
   const uint16_t ink = old ? GREY : colour;
   const int16_t weatherX = (numberEnd + 156 - WEATHER_W) / 2;
   Outfit outfit = Outfit::None;
-  if (sky.weather == Weather::Rain)  outfit = Outfit::Umbrella;
+  // An umbrella would hide the picture of an alert.
+  if (sky.weather == Weather::Rain && sky.alert == Alert::None) outfit = Outfit::Umbrella;
   if (sky.weather == Weather::Snow)  outfit = Outfit::Parka;
   if (sky.weather == Weather::Sunny && sky.moon < 0) outfit = Outfit::Sunglasses;
   const int16_t titleMiddle = (nameEnd + 138) / 2;         // the age starts at 138
   if (156 - numberEnd >= SIZE * CREATURE_W + ROOM) {
     // The weather first, so that the umbrella hides the drops behind it.
-    drawWeather(gfx, sky, weatherX, 22);
+    drawSky(gfx, sky, weatherX, 22, numberEnd);
     drawCreature(gfx, creature, outfit, now, numberEnd, 156, 45, SIZE, ink);
-    temperatureText(gfx, titleMiddle, 5, sky.temperature, 2, WHITE);
+    if (sky.alert == Alert::None) temperatureText(gfx, titleMiddle, 5, sky.temperature, 2, WHITE);
+    else                          alertText(gfx, titleMiddle, sky.alert);
   } else {
     const int16_t top = outfit == Outfit::Umbrella ? SIZE * UMBRELLA_H : 3;
     drawCreature(gfx, creature, outfit, now, nameEnd, 134, top, SIZE, ink);
-    drawWeather(gfx, sky, weatherX, 40);
+    drawSky(gfx, sky, weatherX, 40, numberEnd);
     temperatureText(gfx, (numberEnd + 156) / 2, 28, sky.temperature, 1, WHITE);
   }
 }

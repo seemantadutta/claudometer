@@ -8,6 +8,9 @@ const char *const VIEW_NAMES[VIEW_COUNT] = {"both", "claude", "codex"};
 static const char *const WEATHER_NAMES[WEATHER_COUNT] = {"none", "sunny", "partly", "overcast", "rain",
                                                              "snow"};
 
+static const char *const ALERT_NAMES[ALERT_COUNT] = {"none", "tornado_watch", "tornado_warning",
+                                                     "flood_watch", "flood_warning"};
+
 int64_t nowSeconds() {
   return esp_timer_get_time() / 1000000;
 }
@@ -126,6 +129,15 @@ static bool readNumber(JsonVariantConst value, const char *name, uint8_t max, ui
   return true;
 }
 
+static bool readBool(JsonVariantConst value, const char *name, bool &out, char *error, size_t errorSize) {
+  if (!value.is<bool>()) {
+    snprintf(error, errorSize, "%s must be true or false", name);
+    return false;
+  }
+  out = value.as<bool>();
+  return true;
+}
+
 bool parseLine(const char *line, UsageState &state, Settings &settings,
                char *error, size_t errorSize) {
   JsonDocument doc;
@@ -144,9 +156,12 @@ bool parseLine(const char *line, UsageState &state, Settings &settings,
   const JsonVariantConst animate    = doc["animate"];
   const JsonVariantConst temperature = doc["temperature"];
   const JsonVariantConst moon       = doc["moon"];
+  const JsonVariantConst windy      = doc["windy"];
+  const JsonVariantConst alert      = doc["alert"];
   if (claude.isUnbound() && codex.isUnbound() && view.isUnbound() &&
       brightness.isUnbound() && flip.isUnbound() && weather.isUnbound() &&
-      animate.isUnbound() && temperature.isUnbound() && moon.isUnbound()) {
+      animate.isUnbound() && temperature.isUnbound() && moon.isUnbound() &&
+      windy.isUnbound() && alert.isUnbound()) {
     snprintf(error, errorSize, "nothing known in the message");
     return false;
   }
@@ -168,14 +183,15 @@ bool parseLine(const char *line, UsageState &state, Settings &settings,
                     choice, error, errorSize)) return false;
     chosen.sky.weather = static_cast<Weather>(choice);
   }
-  if (!brightness.isUnbound() && !readNumber(brightness, "brightness", 100, chosen.brightness, error, errorSize)) return false;
-  if (!flip.isUnbound()) {
-    if (!flip.is<bool>()) {
-      snprintf(error, errorSize, "flip must be true or false");
-      return false;
-    }
-    chosen.flip = flip.as<bool>();
+  if (!alert.isUnbound()) {
+    if (!readChoice(alert, ALERT_NAMES, ALERT_COUNT,
+                    "alert must be none, or tornado or flood with _watch or _warning",
+                    choice, error, errorSize)) return false;
+    chosen.sky.alert = static_cast<Alert>(choice);
   }
+  if (!brightness.isUnbound() && !readNumber(brightness, "brightness", 100, chosen.brightness, error, errorSize)) return false;
+  if (!flip.isUnbound() && !readBool(flip, "flip", chosen.flip, error, errorSize)) return false;
+  if (!windy.isUnbound() && !readBool(windy, "windy", chosen.sky.windy, error, errorSize)) return false;
   if (!animate.isUnbound() && !readNumber(animate, "animate", 60, chosen.animate, error, errorSize)) return false;
   if (!moon.isUnbound()) {
     if (!moon.is<int8_t>() || moon.as<int8_t>() < -1 || moon.as<int8_t>() > 7) {

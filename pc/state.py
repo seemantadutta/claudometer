@@ -22,9 +22,12 @@ class State:
         self.weather = "none"                # the board's name for it
         self.temperature = ""                # such as "72F"
         self.moon = -1                       # its phase at night, or -1 by day
+        self.windy = False                   # on top of any weather
+        self.alert = "none"                  # the board's name for a tornado or flood alert
         self.show_weather = True
         self.animate = 30                    # seconds of movement in each minute
         self.weather_wanted = threading.Event()   # the place or show_weather changed
+        self.alerts_wanted = threading.Event()    # the same, for the alerts
         self.port = None                     # a name such as "COM8", or None to find the board
         self.status = "Starting"
         self.load()
@@ -66,6 +69,7 @@ class State:
         self.changed.set()
         if "place" in values or "show_weather" in values:
             self.weather_wanted.set()
+            self.alerts_wanted.set()
 
     def saved_settings(self):
         return {"view": self.view, "brightness": self.brightness, "flip": self.flip,
@@ -78,4 +82,6 @@ class State:
                 "animate": self.animate,
                 "weather": self.weather if self.show_weather else "none",
                 "temperature": self.temperature if self.show_weather else "",
-                "moon": self.moon if self.show_weather else -1}
+                "moon": self.moon if self.show_weather else -1,
+                "windy": self.windy and self.show_weather,
+                "alert": self.alert if self.show_weather else "none"}
