@@ -3,6 +3,8 @@
 A desk gadget that shows Claude and Codex usage on a small screen, built on a
 Seeed Studio XIAO ESP32-S3. A small PC app sends the numbers to it over USB.
 
+<img src="docs/pod.jpg" width="400" alt="The finished pod under a monitor, showing Claude usage, the weather and the context used">
+
 ## Wiring
 
 ![Wiring diagram: the XIAO ESP32-S3, the screen and the button](docs/wiring.svg)
@@ -22,6 +24,16 @@ Seeed Studio XIAO ESP32-S3. A small PC app sends the numbers to it over USB.
 
 The screen is a 1.8" 128x160 SPI TFT with an ST7735 driver, used in landscape.
 A screen board with J1 shorted takes 3.3V only.
+
+The button is optional. Without it, choose the view in the PC app.
+
+## Enclosure
+
+![The enclosure: a red and blue pod on a ball joint, clipped to the bottom of a monitor](enclosure/claudometer-v1/overview.png)
+
+A 3D-printed pod that hangs from the bottom edge of a monitor. The
+[enclosure guide](enclosure/claudometer-v1/README.md) has the print files, the parts
+to buy, the build order and the STEP models. This version has no button.
 
 ## Commands
 
