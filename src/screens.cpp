@@ -26,6 +26,9 @@ constexpr uint16_t CODEX  = rgb(90, 202, 250);
 constexpr uint8_t WARN_PERCENT   = 80;    // yellow from here
 constexpr uint8_t ALMOST_PERCENT = 95;    // red from here
 
+constexpr uint8_t CONTEXT_WARN_PERCENT   = 80;    // the same for the context
+constexpr uint8_t CONTEXT_ALMOST_PERCENT = 90;
+
 // ---------- Small drawing helpers ----------
 static void text(Adafruit_GFX &gfx, int16_t x, int16_t y, const char *words,
                  uint16_t colour, uint8_t size = 1) {
@@ -143,6 +146,24 @@ static Look lookOf(const Usage &usage, uint16_t colour) {
   return look;
 }
 
+static uint16_t contextColour(const Usage &usage, const Look &look) {
+  if (look.old) return look.number;
+  if (usage.contextUsed >= CONTEXT_ALMOST_PERCENT) return RED;
+  if (usage.contextUsed >= CONTEXT_WARN_PERCENT)   return YELLOW;
+  return look.number;
+}
+
+// Text with narrow spaces, for a line that is too long otherwise. Returns where it ends.
+static int16_t tightText(Adafruit_GFX &gfx, int16_t x, int16_t y, const char *words,
+                         uint16_t colour) {
+  for (; *words; words++) {
+    const char letter[2] = {*words, '\0'};
+    if (*words != ' ') text(gfx, x, y, letter, colour);
+    x += *words == ' ' ? 3 : 6;
+  }
+  return x;
+}
+
 static void drawColumn(Adafruit_GFX &gfx, int16_t x, const char *name, uint16_t colour,
                        const Usage &usage) {
   text(gfx, x, 5, name, colour);
@@ -157,8 +178,16 @@ static void drawColumn(Adafruit_GFX &gfx, int16_t x, const char *name, uint16_t 
   bigText(gfx, x - 2, 44, 72, look.percent, look.number, &FreeSansBold18pt7b, &FreeSansBold12pt7b);
 
   bar(gfx, x, 50, 69, 8, usage.fiveHour.percent, look.fiveHourFill);
-  text(gfx, x, 63, "5h resets", GREY);
-  text(gfx, x, 73, look.fiveHourLeft, look.number);
+  text(gfx, x, 63, "5h", GREY);
+  if (usage.contextKnown) {
+    char context[12];
+    snprintf(context, sizeof(context), "Ctx: %u%%", usage.contextUsed);
+    textRight(gfx, x + 70, 63, context, contextColour(usage, look));
+  }
+  // "Reset in 4h 54m" is wider than the column, so "in" is left out.
+  const bool due = usage.fiveHour.resetKnown && usage.fiveHour.resetsAt <= nowSeconds();
+  tightText(gfx, tightText(gfx, x, 73, "Reset ", GREY), 73, due ? "due" : look.fiveHourLeft,
+            look.number);
 
   gfx.drawFastHLine(x, 87, 69, TRACK);
 
@@ -197,6 +226,22 @@ static void placeCreature(Adafruit_GFX &gfx, int16_t numberEnd, int16_t nameEnd,
   }
 }
 
+// One line such as "5h reset in 4h 56m   Ctx: 24%". It just fits with "Ctx: 100%".
+static void resetAndContext(Adafruit_GFX &gfx, int16_t y, const Usage &usage, const Look &look) {
+  const UsageWindow &window = usage.fiveHour;
+  if (!window.known || !window.resetKnown) {
+    tightText(gfx, tightText(gfx, 5, y, "5h reset ", GREY), y, "--", look.number);
+  } else if (window.resetsAt <= nowSeconds()) {
+    tightText(gfx, tightText(gfx, 5, y, "5h ", GREY), y, "reset due", look.number);
+  } else {
+    tightText(gfx, tightText(gfx, 5, y, "5h reset in ", GREY), y, look.fiveHourLeft, look.number);
+  }
+  if (!usage.contextKnown) return;
+  char words[12];
+  snprintf(words, sizeof(words), "Ctx: %u%%", usage.contextUsed);
+  tightText(gfx, 156 - 6 * strlen(words) + 3, y, words, contextColour(usage, look));
+}
+
 static void drawLarge(Adafruit_GFX &gfx, const char *name, uint16_t colour, const Usage &usage,
                       Creature creature, const Motion &motion, const Sky &sky) {
   text(gfx, 5, 5, name, colour, 2);
@@ -213,8 +258,7 @@ static void drawLarge(Adafruit_GFX &gfx, const char *name, uint16_t colour, cons
                 sky);
 
   bar(gfx, 5, 69, 150, 10, usage.fiveHour.percent, look.fiveHourFill);
-  text(gfx, 5, 83, "5h resets", GREY);
-  textRight(gfx, 156, 83, look.fiveHourLeft, look.number);
+  resetAndContext(gfx, 83, usage, look);
 
   gfx.drawFastHLine(5, 96, 150, TRACK);
 

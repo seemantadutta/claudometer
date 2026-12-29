@@ -128,6 +128,7 @@ waits for the answer before it sends the next line.
 | `h5_reset` | Seconds until the 5-hour window resets | Whole number, 0 to 21600 |
 | `d7`       | Percent of the 7-day window used       | 0 to 100                 |
 | `d7_reset` | Seconds until the 7-day window resets  | Whole number, 0 to 691200 |
+| `context`  | Percent of the context used, optional  | 0 to 100                 |
 | `age`      | Seconds since the PC got these numbers | Whole number, 0 to 31536000 |
 
 The same message can also hold these settings, with or without numbers:
@@ -158,6 +159,10 @@ out a window, or only its reset time, when it is not known: the screen shows `--
 The XIAO counts down the reset times between updates. Numbers that are five
 minutes old or more turn grey, and their age turns yellow. A bar turns yellow at 80%
 and red at 95%, unless its numbers are old.
+
+Every view also shows the context used, such as `Ctx: 62%`, for the session on this PC
+that replied last. It turns yellow at 80% and red at 90%. The Codex
+number comes from the token counts in the session files in `~/.codex/sessions`.
 
 The Claude and Codex views each have a small creature that walks to and fro next to the
 number, and stops for a moment every few seconds. It turns grey and stays still while the numbers are old.
