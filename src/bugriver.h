@@ -14,7 +14,7 @@ struct RiverThing {
   float   x = 0;             // left edge
   float   place = 0;         // bottom edge, along the river
   float   drift = 0;         // sideways, pixels each millisecond
-  int32_t leftMs = 0;        // for a puff of smoke
+  int32_t leftMs = 0;        // of a puff of smoke, or of drinking from a cup
   uint8_t hits = 0;          // on a wall
 };
 
@@ -42,6 +42,7 @@ struct BugRiver {
   float      travel = 0;     // the place at the bottom of the screen
   float      speed = 0;      // pixels each millisecond
   float      awake = 1;      // 1 is full of coffee, 0 falls asleep
+  uint32_t   drinkMs = 0;    // how much longer the coffee bar flashes
   uint8_t    keys = 0;
   bool       shotWanted = false;
   uint32_t   nextShotMs = 0;

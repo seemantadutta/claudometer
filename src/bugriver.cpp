@@ -36,6 +36,8 @@ constexpr uint32_t SHOT_EVERY_MS = 260;
 constexpr float AWAKE_MS = 25000;          // from full to asleep
 constexpr float DRINK_MS = 1000;           // from asleep to full
 constexpr uint8_t  WALL_HITS = 3;          // to break a wall
+constexpr int32_t  CUP_MS   = 600;         // to empty a cup
+constexpr uint32_t FLASH_MS = 160;
 constexpr uint32_t CRASH_MS = 1000;
 constexpr uint32_t STEP_MS  = 10;
 
@@ -142,7 +144,7 @@ void BugRiver::addThing(Kind kind, float x, float place, float drift) {
     thing.x = x;
     thing.place = place;
     thing.drift = drift;
-    thing.leftMs = PUFF_MS;
+    thing.leftMs = kind == Kind::Coffee ? CUP_MS : PUFF_MS;
     thing.hits = 0;
     return;
   }
@@ -164,6 +166,7 @@ void BugRiver::startPart() {
   travel = 0;
   speed = 0;
   awake = 1;
+  drinkMs = 0;
   shotWanted = false;
   x = (SCREEN_W - CREATURE_W) / 2;
   banksMade = 0;
@@ -244,6 +247,7 @@ void BugRiver::step(uint32_t ms) {
   }
 
   awake -= ms / AWAKE_MS;
+  drinkMs -= min(drinkMs, ms);
   moveThings(ms);
   moveShots(ms);
   if (phase != Phase::Running) return;     // it hit something
@@ -280,6 +284,9 @@ void BugRiver::moveThings(uint32_t ms) {
     if (!touches) continue;
     if (thing.kind == Kind::Coffee) {
       awake = min(1.0f, awake + ms / DRINK_MS);
+      drinkMs = FLASH_MS;
+      thing.leftMs -= ms;
+      if (thing.leftMs <= 0) thing.kind = Kind::None;
     } else {
       thing.kind = Kind::None;
       crash();
@@ -357,17 +364,27 @@ static const char *const CUP[] = {
   "    g   g     ",
   "   g   g      ",
   "              ",
+  "w         w   ",
+  "w         w   ",
+  "w         www ",
+  "w         w ww",
+  "w         w  w",
+  "w         w ww",
+  "w         www ",
+  "w         w   ",
+  "w         w   ",
   " wwwwwwwww    ",
-  "wcccccccccw   ",
-  "wwcccccccwwww ",
-  "wwwwwwwwwww ww",
-  "wwwwwwwwwww  w",
-  "wwwwwwwwwww ww",
-  "wwwwwwwwwwwww ",
-  " wwwwwwwww    ",
-  " wwwwwwwww    ",
-  "  wwwwwww     ",
 };
+constexpr int16_t CUP_TOP = 4, CUP_DEEP = 9, CUP_WIDE = 9;
+
+// The coffee in the glass goes down while the creature drinks.
+static void drawCup(Adafruit_GFX &gfx, int16_t x, int16_t y, int32_t leftMs) {
+  const int16_t deep = (CUP_DEEP - 1) * max(leftMs, (int32_t)0) / CUP_MS;
+  gfx.fillRect(x + 1, y + CUP_TOP, CUP_WIDE, CUP_DEEP, GREY);
+  gfx.fillRect(x + 1, y + CUP_TOP + CUP_DEEP - deep, CUP_WIDE, deep, COFFEE);
+  const bool steams = leftMs == CUP_MS;          // until the first sip
+  drawPicture(gfx, x, y + (steams ? 0 : CUP_TOP), CUP + (steams ? 0 : CUP_TOP), steams ? 14 : 10);
+}
 
 static void drawWall(Adafruit_GFX &gfx, int16_t left, int16_t right, int16_t y) {
   gfx.fillRect(left, y, right - left, 10, MORTAR);
@@ -418,7 +435,7 @@ void BugRiver::draw(Adafruit_GFX &gfx, Creature creature) const {
     switch (thing.kind) {
       case Kind::Bug:    drawBug(gfx, x, y); break;
       case Kind::Wasp:   drawPicture(gfx, x, y, WASP, 8); break;
-      case Kind::Coffee: drawPicture(gfx, x, y, CUP, 14); break;
+      case Kind::Coffee: drawCup(gfx, x, y, thing.leftMs); break;
       case Kind::Wall: {
         const RiverBank bank = bankAt(thing.place + 5);
         drawWall(gfx, bank.left - 3, bank.right + 3, y);
@@ -456,7 +473,9 @@ void BugRiver::draw(Adafruit_GFX &gfx, Creature creature) const {
   gfx.setCursor(3, RIVER_H + 4);
   gfx.print("COFFEE");
   gfx.fillRect(42, RIVER_H + 4, 50, 7, TRACK);
-  gfx.fillRect(42, RIVER_H + 4, lroundf(50 * constrain(awake, 0.0f, 1.0f)), 7, awake < 0.25f ? RED : YELLOW);
+  uint16_t bar = awake < 0.25f ? RED : YELLOW;
+  if (drinkMs > 0 && phaseMs / 80 % 2) bar = WHITE;
+  gfx.fillRect(42, RIVER_H + 4, lroundf(50 * constrain(awake, 0.0f, 1.0f)), 7, bar);
   for (uint8_t i = 0; i < lives; i++) gfx.fillRect(98 + i * 7, RIVER_H + 5, 5, 5, creatureColour(creature));
   char words[24];
   snprintf(words, sizeof(words), "%lu", (unsigned long)score);
