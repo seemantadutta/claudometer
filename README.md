@@ -3,13 +3,23 @@
 A desk gadget that shows Claude and Codex usage on a small screen, built on a
 Seeed Studio XIAO ESP32-S3. A small PC app sends the numbers to it over USB.
 
-<img src="docs/pod.jpg" width="400" alt="The finished pod under a monitor, showing Claude usage, the weather and the context used">
+<img src="docs/pod.jpg" width="400" alt="The finished pod under a monitor, showing Claude usage and the weather">
 
 ## What it shows
 
-| Both | Claude, in the rain | Codex, in the snow |
+| Both | Claude | Codex |
 |---|---|---|
-| ![Claude and Codex next to each other](docs/screens/view-both.png) | ![The creature with an umbrella](docs/screens/rain.gif) | ![The creature with a parka](docs/screens/snow.gif) |
+| ![Claude and Codex next to each other](docs/screens/view-both.png) | ![The Claude creature walks under a partly cloudy sky](docs/screens/view-claude.gif) | ![The Codex creature walks under an overcast sky](docs/screens/view-codex.gif) |
+
+The creatures dress for the weather in your area:
+
+| Sunny | Rain | Snow |
+|---|---|---|
+| ![The creature with sunglasses](docs/screens/sunny.gif) | ![The creature with an umbrella](docs/screens/rain.gif) | ![The creature with a parka and boots](docs/screens/snow.gif) |
+
+| Wind | Night | Tornado and flood alerts |
+|---|---|---|
+| ![Lines of wind blow past, and the snow drifts sideways](docs/screens/snow-and-wind.gif) | ![The moon with stars that twinkle](docs/screens/night.gif) | ![A moving tornado with the words tornado warning](docs/screens/tornado-warning.gif) |
 
 See [what you can expect to see](docs/features.md) for every view, colour and kind of
 weather, with pictures.
@@ -153,7 +163,6 @@ waits for the answer before it sends the next line.
 | `h5_reset` | Seconds until the 5-hour window resets | Whole number, 0 to 21600 |
 | `d7`       | Percent of the 7-day window used       | 0 to 100                 |
 | `d7_reset` | Seconds until the 7-day window resets  | Whole number, 0 to 691200 |
-| `context`  | Percent of the context used, optional  | 0 to 100                 |
 | `age`      | Seconds since the PC got these numbers | Whole number, 0 to 31536000 |
 
 The same message can also hold these settings, with or without numbers:
@@ -186,10 +195,6 @@ out a window, or only its reset time, when it is not known: the screen shows `--
 The XIAO counts down the reset times between updates. Numbers that are five
 minutes old or more turn grey, and their age turns yellow. A bar turns yellow at 80%
 and red at 95%, unless its numbers are old.
-
-Every view also shows the context used, such as `Ctx: 62%`, for the session on this PC
-that replied last. It turns yellow at 80% and red at 90%. The Codex
-number comes from the token counts in the session files in `~/.codex/sessions`.
 
 The Claude and Codex views each have a small creature that walks to and fro next to the
 number, and stops for a moment every few seconds. It turns grey and stays still while the numbers are old.

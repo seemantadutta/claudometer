@@ -1,6 +1,5 @@
 import datetime
 import json
-import os
 import tempfile
 import types
 import unittest
@@ -30,11 +29,6 @@ class Messages(unittest.TestCase):
         fields = json.loads(claudometer.build_message(claude, None, NOW))["claude"]
         self.assertEqual(fields, {"age": 900, "d7": 63, "d7_reset": 10})
 
-    def test_context_used(self):
-        claude = {"at": NOW, "h5": None, "d7": None, "context": 61.7}
-        fields = json.loads(claudometer.build_message(claude, None, NOW))["claude"]
-        self.assertEqual(fields, {"age": 0, "context": 62})
-
     def test_no_data(self):
         self.assertIsNone(claudometer.build_message(None, None, NOW))
 
@@ -42,26 +36,6 @@ class Messages(unittest.TestCase):
         week = {"usedPercent": 7, "windowDurationMins": 10080, "resetsAt": 2}
         self.assertEqual(claudometer.codex_usage({"primary": week, "secondary": None}, NOW),
                          {"at": NOW, "h5": None, "d7": (7, 2)})
-
-
-class CodexContext(unittest.TestCase):
-    def write(self, folder, name, when, *infos):
-        path = Path(folder) / f"rollout-{name}.jsonl"
-        lines = [json.dumps({"payload": {"type": "token_count", "info": info}},
-                            separators=(",", ":")) for info in infos]
-        path.write_text("\n".join(lines + ['{"half a li']), encoding="utf-8")
-        os.utime(path, (when, when))
-
-    def test_last_count_of_the_newest_session_with_a_reply(self):
-        def info(tokens):
-            return {"last_token_usage": {"total_tokens": tokens}, "model_context_window": 112000}
-
-        with tempfile.TemporaryDirectory() as folder:
-            self.assertIsNone(claudometer.codex_context(Path(folder)))
-            self.write(folder, "old", 1, info(12000))
-            self.write(folder, "busy", 2, info(20000), info(52000), None)
-            self.write(folder, "new", 3, None)
-            self.assertEqual(claudometer.codex_context(Path(folder)), 40)
 
 
 class Board(unittest.TestCase):
@@ -226,16 +200,6 @@ class StatusLine(unittest.TestCase):
 
     def test_text_without_data(self):
         self.assertEqual(statusline.status_text({}), "?")
-
-    def test_context_comes_from_the_last_reply(self):
-        with tempfile.TemporaryDirectory() as folder:
-            path = Path(folder) / "claude.json"
-            busy = {**self.data(20, 1, "busy"), "context_window": {"used_percentage": 20}}
-            statusline.save_usage(busy, path)
-            self.assertEqual(claudometer.read_claude(path)["context"], 20)
-            new = {**self.data(20, 0, "new"), "context_window": {"used_percentage": None}}
-            statusline.save_usage(new, path)
-            self.assertEqual(claudometer.read_claude(path)["context"], 20)
 
     def test_idle_session_does_not_replace_newer_numbers(self):
         with tempfile.TemporaryDirectory() as folder:

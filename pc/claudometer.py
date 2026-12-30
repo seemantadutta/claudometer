@@ -1,8 +1,8 @@
 """Sends Claude and Codex usage to the Claudometer board over USB.
 
 Claude numbers come from the file that statusline.py saves. Codex numbers come
-from `codex app-server`, which uses its own login. The Codex context comes from the
-token counts in its session files. This program never reads a password or a token.
+from `codex app-server`, which uses its own login. This program never reads a
+password or a token.
 """
 
 import argparse
@@ -24,14 +24,11 @@ from weather import AlertReader, WeatherReader
 VERSION = "0.4.0"
 
 CLAUDE_FILE = Path.home() / ".claudometer" / "claude.json"
-CODEX_SESSIONS = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex") / "sessions"
 BOARD_USB_ID = (0x303A, 0x1001)          # Espressif USB serial
 LOOP_SECONDS = 2
 RESEND_SECONDS = 10                      # so a restarted board soon has data again
 CODEX_POLL_SECONDS = 30
 CODEX_TIMEOUT_SECONDS = 25
-CODEX_BASE_TOKENS = 12000                # Codex leaves its own instructions out of the percentage
-CODEX_TAIL_BYTES = 4_000_000             # the newest token count is near the end of a file
 
 # The most seconds the firmware accepts for each field.
 MAX_RESET = {"h5": 6 * 3600, "d7": 8 * 24 * 3600}
@@ -44,8 +41,7 @@ def log(words):
 
 # ---------- Reading the numbers ----------
 # Both readers return {"at": time, "h5": (percent, resets_at), "d7": (...)}.
-# A window that is not known is None. Both can also have "context", the percent of
-# the context used in the session that replied last.
+# A window that is not known is None.
 
 def read_claude(path=CLAUDE_FILE):
     try:
@@ -58,8 +54,7 @@ def read_claude(path=CLAUDE_FILE):
         percent = found.get("used_percentage")
         return None if percent is None else (percent, found.get("resets_at"))
 
-    return {"at": saved["saved_at"], "h5": window("five_hour"), "d7": window("seven_day"),
-            "context": saved.get("context_used")}
+    return {"at": saved["saved_at"], "h5": window("five_hour"), "d7": window("seven_day")}
 
 
 def codex_usage(limits, now):
@@ -70,39 +65,6 @@ def codex_usage(limits, now):
         if key:
             usage[key] = (window["usedPercent"], window.get("resetsAt"))
     return usage
-
-
-def context_from(path):
-    """The percent of context used in one Codex session file, or None."""
-    with path.open("rb") as file:
-        file.seek(max(0, path.stat().st_size - CODEX_TAIL_BYTES))
-        lines = file.read().split(b"\n")
-    for line in reversed(lines):
-        # The other lines hold the conversation, so they are never decoded.
-        if b'"type":"token_count"' not in line:
-            continue
-        try:
-            info = json.loads(line)["payload"]["info"]
-            room = info["model_context_window"] - CODEX_BASE_TOKENS
-            used = info["last_token_usage"]["total_tokens"] - CODEX_BASE_TOKENS
-        except (ValueError, KeyError, TypeError):
-            continue                     # half a line, or a count without numbers
-        if room > 0:
-            return max(0, min(100, 100 * used / room))
-    return None
-
-
-def codex_context(folder=CODEX_SESSIONS):
-    """Looks in the newest session files, because a new session has no count yet."""
-    try:
-        files = sorted(folder.rglob("rollout-*.jsonl"), key=lambda path: path.stat().st_mtime)
-        for path in reversed(files[-5:]):
-            used = context_from(path)
-            if used is not None:
-                return used
-    except OSError:
-        pass
-    return None
 
 
 def ask_codex(command):
@@ -168,7 +130,7 @@ class CodexReader(threading.Thread):
         problem = None
         while True:
             try:
-                self.latest = {**ask_codex(command), "context": codex_context()}
+                self.latest = ask_codex(command)
                 if problem:
                     log("Codex answers again")
                 problem = None
@@ -192,8 +154,6 @@ def service_fields(usage, now):
         fields[key] = max(0, min(100, round(percent)))
         if resets_at is not None:
             fields[f"{key}_reset"] = min(MAX_RESET[key], int(resets_at - now))
-    if usage.get("context") is not None:
-        fields["context"] = max(0, min(100, round(usage["context"])))
     return fields
 
 

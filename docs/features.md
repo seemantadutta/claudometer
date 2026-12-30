@@ -8,13 +8,12 @@ Choose a view in the PC app, or with a short press of the button if you added on
 
 | Both | Claude | Codex |
 |---|---|---|
-| ![Claude and Codex next to each other](screens/view-both.png) | ![The Claude view](screens/view-claude.png) | ![The Codex view](screens/view-codex.png) |
+| ![Claude and Codex next to each other](screens/view-both.png) | ![The Claude view](screens/view-claude.gif) | ![The Codex view](screens/view-codex.gif) |
 
 Every view shows, for each service:
 
 - **The large number and its bar:** how much of the 5-hour window you have used.
 - **Reset:** the time until that window starts again.
-- **Ctx:** how much of the context is used, in the session on this PC that replied last.
 - **7d:** how much of the 7-day window you have used, and the time until it resets.
 - **now, in the top corner:** the age of the numbers.
 
@@ -25,7 +24,7 @@ The creature, the weather and the temperature are only in the Claude and Codex v
 | Nearly used up | Old numbers | Nothing left |
 |---|---|---|
 | ![Yellow and red bars](screens/high-usage.png) | ![Grey Claude numbers that are 12 minutes old](screens/old-numbers.png) | ![100 percent used, with the creature in the title row](screens/full.png) |
-| A bar turns yellow at 80% and red at 95%. `Ctx` turns yellow at 80% and red at 90%. | Numbers that are 5 minutes old or more turn grey, and their age turns yellow. Claude's numbers only change when Claude Code on this PC gets a reply. | `100%` is wide, so the creature moves up to the title row. |
+| A bar turns yellow at 80% and red at 95%. | Numbers that are 5 minutes old or more turn grey, and their age turns yellow. Claude's numbers only change when Claude Code on this PC gets a reply. | `100%` is wide, so the creature moves up to the title row. |
 
 ## The weather, and what the creature wears
 
@@ -52,8 +51,8 @@ reach 50 km/h (31 mph). It also pushes the rain and snow sideways.
 
 | | Watch: it can happen | Warning: it is happening, or about to |
 |---|---|---|
-| Tornado | ![A tornado with a yellow exclamation mark](screens/tornado-watch.png) | ![A tornado with a red exclamation mark](screens/tornado-warning.png) |
-| Flood | ![A house in the water with a yellow exclamation mark](screens/flood-watch.png) | ![A house in the water with a red exclamation mark](screens/flood-warning.png) |
+| Tornado | ![A tornado with a yellow exclamation mark](screens/tornado-watch.gif) | ![A tornado with a red exclamation mark](screens/tornado-warning.gif) |
+| Flood | ![A house in the water with a yellow exclamation mark](screens/flood-watch.gif) | ![A house in the water with a red exclamation mark](screens/flood-warning.gif) |
 
 An alert takes the place of the weather picture and the temperature until it ends. When
 there is more than one, you see the most urgent. The view with both services does not
@@ -73,9 +72,15 @@ United States. The app asks for them every two minutes.
 After sunset the moon takes the place of the sun, in its real phase, from a new moon on
 the left to a full moon and back. South of the equator, the other side is lit.
 
-![The moon behind a cloud](screens/night-cloud.png)
+| Clear night | Partly cloudy night |
+|---|---|
+| ![The moon with stars that twinkle](screens/night.gif) | ![The moon behind a cloud](screens/night-cloud.png) |
 
-## The creature
+## The creatures
+
+| Claude | Codex |
+|---|---|
+| ![The orange Claude creature walks, blinks and looks around](screens/creature-claude.gif) | ![The blue Codex creature walks, blinks and looks around](screens/creature-codex.gif) |
 
 Each service has its own creature. It walks to and fro, turns at the edges, and stops now
 and then to blink, look around or be happy. It turns grey and stands still while its

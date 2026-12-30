@@ -16,8 +16,6 @@ struct Usage {
   bool        hasData = false;
   UsageWindow fiveHour;
   UsageWindow sevenDay;
-  bool        contextKnown = false;
-  uint8_t     contextUsed = 0; // percent, for the session that replied last
   int64_t     measuredAt = 0;  // on the nowSeconds() clock, can be negative
 };
 

@@ -73,16 +73,10 @@ def save_usage(data, path=USAGE_FILE):
     sessions.pop(session, None)
     sessions[session] = api_time
 
-    # A session without a reply yet has no context number, so the last one stays.
-    context = (data.get("context_window") or {}).get("used_percentage")
-    if context is None:
-        context = saved.get("context_used")
-
     fresh = {
         "saved_at": time.time(),
         "five_hour": limits.get("five_hour"),
         "seven_day": limits.get("seven_day"),
-        "context_used": context,
         "sessions": dict(list(sessions.items())[-50:]),
     }
     path.parent.mkdir(parents=True, exist_ok=True)

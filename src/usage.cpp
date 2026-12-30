@@ -78,11 +78,6 @@ static bool readService(JsonVariantConst value, const char *service, Usage &out,
     return false;
   }
 
-  if (!from["context"].isNull()) {
-    if (!readPercent(from, service, "context", fresh.contextUsed, error, errorSize)) return false;
-    fresh.contextKnown = true;
-  }
-
   fresh.hasData = true;
   fresh.measuredAt = nowSeconds() - age;
   out = fresh;
