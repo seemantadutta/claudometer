@@ -10,6 +10,7 @@ import signal
 import threading
 import tkinter as tk
 from ctypes import wintypes
+from functools import partial
 from pathlib import Path
 from tkinter import ttk
 
@@ -25,6 +26,15 @@ WINDOW_CLASS = "ClaudometerTray"
 # Seconds of movement in each minute, and the words for the menu.
 ANIMATIONS = {0: "Off", **{seconds: f"{seconds} seconds each minute" for seconds in range(10, 60, 10)},
               60: "Always"}
+
+# The games, with the board's name for each: its title, the keys that count as a press, and help.
+GAMES = {
+    "jump": ("Bug Jump", ("space", "Up"), "Space or Up: start and jump\nEsc: stop the game"),
+    "river": ("Bug River", ("space",),
+              "Space: start and shoot\nLeft and Right: steer\n"
+              "Up and Down: faster and slower\nEsc: stop the game"),
+}
+KEYS = {"Left": 1, "Right": 2, "Up": 4, "Down": 8, "space": 16}
 
 # ---------- The parts of the Windows API used here ----------
 user32 = ctypes.WinDLL("user32", use_last_error=True)
@@ -141,7 +151,7 @@ class TrayIcon(threading.Thread):
     def __init__(self, state, commands):
         super().__init__(daemon=True)
         self.state = state
-        self.commands = commands         # "brightness", "weather", "about" or "quit"
+        self.commands = commands         # "brightness", "weather", "about", "quit" or a name in GAMES
         self.data = None
         self.clicked_at = (0, 0)         # where the mouse was when the menu opened
 
@@ -221,6 +231,10 @@ class TrayIcon(threading.Thread):
             MF_CHECKED if shows else 0, to=extras)
         where = f" ({state.place['name'].split(',')[0]})" if state.place else ""
         add(f"Set area ZIP code{where}...", lambda: self.commands.put("weather"), to=extras)
+        games = user32.CreatePopupMenu()
+        for name, (title, _, _) in GAMES.items():
+            add(f"{title}...", lambda name=name: self.commands.put(name), to=games)
+        user32.AppendMenuW(extras, MF_POPUP, games, "Games")
         user32.AppendMenuW(menu, MF_POPUP, extras, "Extras")
         line()
         ports = user32.CreatePopupMenu()
@@ -284,7 +298,8 @@ class Windows:
             frame = ttk.Frame(window, padding=20)
             frame.pack()
             {"brightness": self.fill_brightness, "weather": self.fill_weather,
-             "about": self.fill_about}[name](window, frame)
+             "about": self.fill_about,
+             **{game: partial(self.fill_game, game) for game in GAMES}}[name](window, frame)
             window.update_idletasks()
             width, height = window.winfo_reqwidth(), window.winfo_reqheight()
             if name != "about":
@@ -381,6 +396,46 @@ class Windows:
         found.bind("<Return>", choose)
         window.after(50, entry.focus_set)
 
+    def show_game(self, name, clicked_at):
+        for other in GAMES:              # one game at a time
+            window = self.open_windows.get(other)
+            if other != name and window is not None and window.winfo_exists():
+                window.destroy()
+        self.show(name, clicked_at)
+
+    def fill_game(self, name, window, frame):
+        title, press_keys, help_words = GAMES[name]
+        window.title(title)
+        ttk.Label(frame, text="Look at the pod", font=("Segoe UI", 16)).pack()
+        ttk.Label(frame, justify="center", text=help_words).pack(pady=(10, 0))
+        ttk.Label(frame, text="Keep this window selected while you play.",
+                  foreground="gray40").pack(pady=(10, 0))
+        held = set()                     # Windows repeats a key that is held down
+
+        def send(**values):
+            self.state.change(save=False, keys=sum(KEYS[key] for key in held), **values)
+
+        def pressed(event):
+            if event.keysym in KEYS and event.keysym not in held:
+                held.add(event.keysym)
+                more = event.keysym in press_keys
+                send(presses=(self.state.presses + more) % 256)
+
+        def released(event):
+            if event.keysym in held:
+                held.discard(event.keysym)
+                send()
+
+        def left(_):                     # the releases go to another window
+            held.clear()
+            send()
+
+        window.bind("<KeyPress>", pressed)
+        window.bind("<KeyRelease>", released)
+        window.bind("<FocusOut>", left)
+        frame.bind("<Destroy>", lambda _: self.state.change(save=False, game="none", keys=0))
+        self.state.change(save=False, game=name, keys=0)
+
     def fill_about(self, window, frame):
         window.title("About Claudometer")
         ttk.Label(frame, text="Claudometer", font=("Segoe UI", 16)).pack()
@@ -411,7 +466,7 @@ def run(state, version, worker):
             if command == "quit":
                 windows.root.quit()
                 return
-            windows.show(command, icon.clicked_at)
+            (windows.show_game if command in GAMES else windows.show)(command, icon.clicked_at)
         if icon.data and tip != state.status:
             tip = state.status
             icon.set_tip(f"Claudometer: {tip}")

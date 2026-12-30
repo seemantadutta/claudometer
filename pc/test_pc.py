@@ -67,7 +67,7 @@ class Settings(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "settings.json"
             State(path).change(view="codex", brightness=0, flip=True, port="COM8")
-            self.assertEqual(State(path).board_settings(), {"view": "codex", "brightness": 0, "flip": True, "animate": 30,
+            self.assertEqual(State(path).board_settings(), {"view": "codex", "brightness": 0, "flip": True, "animate": 30, "game": "none", "presses": 0, "keys": 0,
                               "weather": "none", "temperature": "",
                               "moon": -1, "windy": False, "alert": "none"})
             self.assertEqual(State(path).port, "COM8")
@@ -78,7 +78,7 @@ class Settings(unittest.TestCase):
             for words in ("", "[]", '{"view": "x", "brightness": 101}', '{"brightness": true}', '{"animate": true}', '{"animate": 61}'):
                 path.write_text(words, encoding="utf-8")
                 self.assertEqual(State(path).board_settings(), {"view": "both", "brightness": 100, "flip": False,
-                                  "animate": 30, "weather": "none", "temperature": "",
+                                  "animate": 30, "game": "none", "presses": 0, "keys": 0, "weather": "none", "temperature": "",
                               "moon": -1, "windy": False, "alert": "none"})
 
 
@@ -169,6 +169,17 @@ class Weather(unittest.TestCase):
             place = {"name": "Monaco", "latitude": 43.7, "longitude": 7.4}
             State(path).change(place=place, weather="rain")
             self.assertEqual((State(path).place, State(path).weather), (place, "none"))
+
+
+class Game(unittest.TestCase):
+    def test_game_is_sent_but_not_saved(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "settings.json"
+            state = State(path)
+            state.change(game="river", presses=3, keys=17)
+            sent = state.board_settings()
+            self.assertEqual((sent["game"], sent["presses"], sent["keys"]), ("river", 3, 17))
+            self.assertEqual((State(path).game, State(path).presses, State(path).keys), ("none", 0, 0))
 
 
 class Menu(unittest.TestCase):

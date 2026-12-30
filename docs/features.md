@@ -86,6 +86,21 @@ Each service has its own creature. It walks to and fro, turns at the edges, and 
 and then to blink, look around or be happy. It turns grey and stands still while its
 numbers are old.
 
+## Games
+
+Choose a game in **Games** under **Extras** in the PC app. A small window opens for the
+keys, and the game is on the pod. **Esc** stops it and brings the usage back. In the
+Codex view you play as the Codex creature. The best scores last until the board restarts.
+
+| Bug Jump | Bug River |
+|---|---|
+| ![The Claude creature runs and jumps over red bugs](screens/bug-jump.gif) | ![The Claude creature flies up a river, shoots bugs and breaks a wall](screens/bug-river.gif) |
+| **Space** or **Up** starts the game, and jumps. | **Space** starts the game, and shoots. Hold it to keep shooting. **Left** and **Right** steer, **Up** and **Down** change the speed. |
+| A point for each bug you jump over. The bugs come faster as you go, and later in pairs. You have three lives, and get one more at 50 jumps. | 10 points for a bug, 20 for a wasp, 50 for a wall. |
+
+In Bug River, fly over the cups of coffee to stay awake. Shoot the brick wall at the end of each
+part of the river three times to get through: the land changes, and the next part is faster, with sharper bends. You have three lives.
+
 ## What you can change
 
 Right-click the icon in the system tray:

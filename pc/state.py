@@ -26,6 +26,9 @@ class State:
         self.alert = "none"                  # the board's name for a tornado or flood alert
         self.show_weather = True
         self.animate = 30                    # seconds of movement in each minute
+        self.game = "none"                   # the board's name for a game, never saved
+        self.presses = 0                     # in the game, 0 to 255 and round again
+        self.keys = 0                        # the game keys that are down, a sum of KEYS in tray.py
         self.weather_wanted = threading.Event()   # the place or show_weather changed
         self.alerts_wanted = threading.Event()    # the same, for the alerts
         self.port = None                     # a name such as "COM8", or None to find the board
@@ -79,7 +82,7 @@ class State:
     def board_settings(self):
         """What the board needs to know, with the names it uses."""
         return {"view": self.view, "brightness": self.brightness, "flip": self.flip,
-                "animate": self.animate,
+                "animate": self.animate, "game": self.game, "presses": self.presses, "keys": self.keys,
                 "weather": self.weather if self.show_weather else "none",
                 "temperature": self.temperature if self.show_weather else "",
                 "moon": self.moon if self.show_weather else -1,

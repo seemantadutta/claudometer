@@ -52,6 +52,9 @@ struct Sky {
   uint32_t windFrame = 0;        // the same for the wind
 };
 
+enum class GameName : uint8_t { None, Jump, River };
+constexpr uint8_t GAME_COUNT = 3;
+
 // What the PC sets, apart from the usage.
 struct Settings {
   View    view = View::SideBySide;
@@ -59,6 +62,9 @@ struct Settings {
   Sky     sky;
   uint8_t animate = 30;        // seconds of movement in each minute: 0 is never, 60 always
   bool    flip = false;        // picture upside down, for a board mounted the other way up
+  GameName game = GameName::None;   // on the screen in place of the usage
+  uint8_t presses = 0;         // a count for the game, each change starts it, jumps or shoots
+  uint8_t keys = 0;            // the keys that are down, see gamekit.h
 };
 
 // Reads one JSON line from the PC. When every value is good, it updates `state`

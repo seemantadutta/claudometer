@@ -11,6 +11,8 @@ static const char *const WEATHER_NAMES[WEATHER_COUNT] = {"none", "sunny", "partl
 static const char *const ALERT_NAMES[ALERT_COUNT] = {"none", "tornado_watch", "tornado_warning",
                                                      "flood_watch", "flood_warning"};
 
+static const char *const GAME_NAMES[GAME_COUNT] = {"none", "jump", "river"};
+
 int64_t nowSeconds() {
   return esp_timer_get_time() / 1000000;
 }
@@ -153,10 +155,14 @@ bool parseLine(const char *line, UsageState &state, Settings &settings,
   const JsonVariantConst moon       = doc["moon"];
   const JsonVariantConst windy      = doc["windy"];
   const JsonVariantConst alert      = doc["alert"];
+  const JsonVariantConst game       = doc["game"];
+  const JsonVariantConst presses    = doc["presses"];
+  const JsonVariantConst keys       = doc["keys"];
   if (claude.isUnbound() && codex.isUnbound() && view.isUnbound() &&
       brightness.isUnbound() && flip.isUnbound() && weather.isUnbound() &&
       animate.isUnbound() && temperature.isUnbound() && moon.isUnbound() &&
-      windy.isUnbound() && alert.isUnbound()) {
+      windy.isUnbound() && alert.isUnbound() && game.isUnbound() &&
+      presses.isUnbound() && keys.isUnbound()) {
     snprintf(error, errorSize, "nothing known in the message");
     return false;
   }
@@ -188,6 +194,13 @@ bool parseLine(const char *line, UsageState &state, Settings &settings,
   if (!flip.isUnbound() && !readBool(flip, "flip", chosen.flip, error, errorSize)) return false;
   if (!windy.isUnbound() && !readBool(windy, "windy", chosen.sky.windy, error, errorSize)) return false;
   if (!animate.isUnbound() && !readNumber(animate, "animate", 60, chosen.animate, error, errorSize)) return false;
+  if (!game.isUnbound()) {
+    if (!readChoice(game, GAME_NAMES, GAME_COUNT, "game must be none, jump or river",
+                    choice, error, errorSize)) return false;
+    chosen.game = static_cast<GameName>(choice);
+  }
+  if (!presses.isUnbound() && !readNumber(presses, "presses", 255, chosen.presses, error, errorSize)) return false;
+  if (!keys.isUnbound() && !readNumber(keys, "keys", 31, chosen.keys, error, errorSize)) return false;
   if (!moon.isUnbound()) {
     if (!moon.is<int8_t>() || moon.as<int8_t>() < -1 || moon.as<int8_t>() > 7) {
       snprintf(error, errorSize, "moon must be a whole number, -1 to 7");

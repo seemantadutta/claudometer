@@ -223,7 +223,7 @@ class Board:
                     return
                 if answer.startswith("ERR"):
                     raise RuntimeError(f"the board refused the message: {answer}")
-            time.sleep(0.02)
+            time.sleep(0.005)            # short, because games wait for this too
         raise RuntimeError("the board did not answer")
 
     def close(self):

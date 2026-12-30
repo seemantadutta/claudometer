@@ -34,6 +34,8 @@
 #include <Adafruit_ST7735.h>
 #include <SPI.h>
 
+#include "bugjump.h"
+#include "bugriver.h"
 #include "screens.h"
 #include "usage.h"
 #include "weather.h"
@@ -57,6 +59,7 @@ constexpr uint8_t SCREEN_ROTATION = 1;
 
 constexpr uint32_t DEBOUNCE_MS   = 25;
 constexpr uint32_t LONG_PRESS_MS = 1000;
+constexpr uint32_t GAME_FRAME_MS = 16;     // about 60 pictures each second
 
 Adafruit_ST7735 tft(&SPI, PIN_TFT_CS, PIN_TFT_DC, PIN_TFT_RST);
 
@@ -72,6 +75,8 @@ uint8_t    testPage = 0;
 uint32_t   pressCount = 0;
 bool       needsRedraw = true;
 Motion     motion;                  // of the creature in the Claude and Codex views
+BugJump    bugJump;
+BugRiver   bugRiver;
 
 // Makes the picture darker. The backlight is wired to 3V3 and stays on, so this
 // changes the pixels. A colour that is not black never becomes black above 0%,
@@ -91,6 +96,11 @@ void redraw() {
   needsRedraw = false;
   if (testMode) {
     drawTestPage(canvas, testPage, pressCount);   // always at full brightness
+  } else if (settings.game != GameName::None) {
+    const Creature player = settings.view == View::Codex ? Creature::Codex : Creature::Claude;
+    if (settings.game == GameName::Jump) bugJump.draw(canvas, player);
+    else                                 bugRiver.draw(canvas, player);
+    if (settings.brightness < 100) dimCanvas(settings.brightness);
   } else {
     // The weather has no age on the screen, so it goes away when the PC is silent.
     const bool silent = nowSeconds() - heardAt >= OLD_AFTER_SECONDS;
@@ -154,12 +164,29 @@ void handlePress(Press press) {
   }
 }
 
+// ---------- Games ----------
+// A new game opens its start picture. After that, each press counts.
+void updateGame(GameName oldGame, uint8_t oldPresses) {
+  const bool opens = settings.game != oldGame, pressed = settings.presses != oldPresses;
+  bugRiver.keys = settings.keys;
+  if (settings.game == GameName::Jump) {
+    if (opens)        bugJump.open();
+    else if (pressed) bugJump.press();
+  } else if (settings.game == GameName::River) {
+    if (opens)        bugRiver.open();
+    else if (pressed) bugRiver.press();
+  }
+}
+
 // ---------- USB: one line in, one answer out ----------
 void handleLine(const char *line) {
   char error[80];
+  const GameName oldGame = settings.game;
+  const uint8_t  oldPresses = settings.presses;
   if (parseLine(line, usage, settings, error, sizeof(error))) {
     Serial.println("OK");
     heardAt = nowSeconds();
+    updateGame(oldGame, oldPresses);
     needsRedraw = true;
   } else {
     // USB sends 64 bytes at a time, and the PC waits for more after a full packet.
@@ -202,6 +229,7 @@ void setup() {
 
 void loop() {
   static uint32_t drawnAt = 0;
+  static uint32_t playedAt = 0;
 
   const Press press = readButton();
   if (press != Press::None) {
@@ -209,6 +237,19 @@ void loop() {
     needsRedraw = true;
   }
   readSerial();                      // read every waiting line, then draw once
+
+  if (settings.game != GameName::None && !testMode) {
+    const uint32_t passed = millis() - playedAt;
+    if (passed >= GAME_FRAME_MS) {
+      playedAt += passed;
+      if (settings.game == GameName::Jump) bugJump.advance(passed);
+      else                                 bugRiver.advance(passed);
+      redraw();
+    }
+    // Back to the usage when the PC app has stopped.
+    if (nowSeconds() - heardAt >= OLD_AFTER_SECONDS) settings.game = GameName::None;
+    return;
+  }
 
   // The creature and the weather move for the first part of each minute, then rest.
   // This clock stops during the rest, so everything goes on from where it was.

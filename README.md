@@ -21,6 +21,12 @@ The creatures dress for the weather in your area:
 |---|---|---|
 | ![Lines of wind blow past, and the snow drifts sideways](docs/screens/snow-and-wind.gif) | ![The moon with stars that twinkle](docs/screens/night.gif) | ![A moving tornado with the words tornado warning](docs/screens/tornado-warning.gif) |
 
+There are also two small games, played with the keyboard of your PC:
+
+| Bug Jump | Bug River |
+|---|---|
+| ![The Claude creature jumps over red bugs](docs/screens/bug-jump.gif) | ![The Claude creature flies up a river and shoots bugs](docs/screens/bug-river.gif) |
+
 See [what you can expect to see](docs/features.md) for every view, colour and kind of
 weather, with pictures.
 
@@ -124,7 +130,7 @@ the board.
 of a monitor instead of below it. **COM port** is best left on Automatic, which finds
 the board by its USB ID. Choose a port only if you have more than one ESP32.
 
-**Extras** has three choices: **Animation**, which sets how many seconds of
+**Extras** has four choices: **Games**, with two [small games](docs/features.md#games), **Animation**, which sets how many seconds of
 each minute the creature and the weather move, **Show weather**, and **Set area ZIP
 code**, which finds a place by its ZIP code or name. The app then asks
 [Open-Meteo.com](https://open-meteo.com/) for its weather every 15 minutes and sends it
@@ -178,6 +184,9 @@ The same message can also hold these settings, with or without numbers:
 | `weather`    | The weather picture                 | `none`, `sunny`, `partly`, `overcast`, `rain` or `snow` |
 | `windy`      | Adds wind to that picture           | `true` or `false`           |
 | `alert`      | Shown in place of the weather picture | `none`, `tornado_watch`, `tornado_warning`, `flood_watch` or `flood_warning` |
+| `game`       | Shows a game in place of the usage  | `none`, `jump` or `river`   |
+| `presses`    | A count for the game: each change starts it, jumps or shoots | Whole number, 0 to 255, then from 0 again |
+| `keys`       | The game keys that are down         | The sum of 1 left, 2 right, 4 up, 8 down and 16 fire |
 
 The board forgets these settings when it restarts, and the app sends them again.
 
